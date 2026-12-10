@@ -1,0 +1,313 @@
+﻿// 裂隙小队 · 开发用“摄影棚”：命令行 -riftlab <目录> 时在远处搭一个中性灰棚，
+// 给角色模型、第一人称枪模、换弹 / 检视 / 近战动画逐帧拍照后退出。正常游玩不会触发。
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace RiftSquad
+{
+    public partial class Game
+    {
+        public bool labActive; string labDir, labSet = "all";
+        static readonly Vector3 LAB = new Vector3(0, 1000, 0);
+
+        bool CheckLab()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "-riftlab") { labDir = args[i + 1]; AudioListener.volume = 0; }
+                if (args[i] == "-riftlabset") labSet = args[i + 1];
+            }
+            if (string.IsNullOrEmpty(labDir)) return false;
+            labActive = true; autoMode = true; shotDir = labDir;
+            Directory.CreateDirectory(labDir);
+            StartCoroutine(LabRun());
+            return true;
+        }
+
+        bool LabWants(string k) { return labSet == "all" || labSet.Contains(k); }
+
+        Transform BuildStudio()
+        {
+            var root = new GameObject("Studio").transform; root.position = LAB;
+            var floor = Mats.Lit(GameData.Hex(0x5a5e66), Color.black, 0, 0.1f, 0.3f);
+            var wall = Mats.Lit(GameData.Hex(0x3c4048), Color.black, 0, 0.1f, 0.2f);
+            Models.Box(root, 40, 0.2f, 40, 0, -0.1f, 0, floor);
+            Models.Box(root, 40, 20, 0.2f, 0, 10, 8, wall);
+            Models.Box(root, 40, 20, 0.2f, 0, 10, -14, wall);
+            foreach (var lp in new[] { new Vector3(-4, 4, -5), new Vector3(5, 3, -3), new Vector3(0, 5, 6) })
+            {
+                var l = new GameObject("lab light").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.localPosition = lp;
+                l.type = LightType.Point; l.range = 18; l.intensity = lp.z > 0 ? 1.4f : 2.2f; l.color = lp.z > 0 ? new Color(0.6f, 0.75f, 1f) : Color.white;
+            }
+            RenderSettings.fog = false;
+            return root;
+        }
+
+        void LabCam(Vector3 localPos, Vector3 lookAt, float fov = 40)
+        {
+            cam.transform.position = LAB + localPos; cam.transform.LookAt(LAB + lookAt); cam.fieldOfView = fov;
+        }
+
+        // 第一人称动画逐帧：kind = "reload" / "inspect" / "melee"
+        IEnumerator LabAnim(string kind, int charId, int frames, int wid = -1)
+        {
+            LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+            rig = wid >= 0 ? Models.PvpViewModel(wid, charId) : Models.ViewModel(charId); viewModel = rig.transform; cid = charId;
+            viewModel.SetParent(cam.transform, false); viewModel.localScale = Vector3.one * VM_SCALE;
+            lastReloadStep = 0; rigDirty = false; int shells0 = Shells.spawned;
+            for (int i = 0; i < frames; i++)
+            {
+                float p = (i + 0.5f) / frames;
+                Vector3 pos = Vector3.zero, rot = Vector3.zero;
+                if (kind == "reload") ReloadAnim(p, ref pos, ref rot);
+                else LabAnimHook(kind, p, ref pos, ref rot);
+                viewModel.localPosition = VM_HIP + rig.hipAdj + pos;
+                viewModel.localRotation = Quaternion.Euler(rot);
+                yield return null;
+                yield return Shot((wid >= 0 ? "w" + wid.ToString("00") + "_" : "") + kind.Substring(0, 1) + charId + "_" + i.ToString("00"));
+            }
+            if (kind == "reload") Debug.Log("[ShellCheck] char " + charId + " " + GameData.Chars[charId].gun.kind + " reload spawned " + (Shells.spawned - shells0) + " shells");
+            Destroy(viewModel.gameObject); rig = null; viewModel = null;
+        }
+        void LabAnimHook(string kind, float p, ref Vector3 pos, ref Vector3 rot) { if (kind == "inspect") InspectGun(p, ref pos, ref rot); }
+
+        // 刀：kind 0 轻击A 1 轻击B 2 重击 3 拔出 4 检视
+        IEnumerator LabKnife(int knife, int skin, int kind, int frames)
+        {
+            LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+            var r = BuildMeleeRig(knife, skin, 0); r.transform.SetParent(cam.transform, false);
+            var k = Knives.All[knife];
+            for (int i = 0; i < frames; i++)
+            {
+                float u = frames == 1 ? 0f : (i + 0.5f) / frames;   // 单帧 = 待机姿势
+                List<MKey> keys = kind <= 2 ? SwingKeys(k, kind == 2 ? 1 : 0, kind == 1 ? 1 : 0) : kind == 3 ? DrawKeys(k) : InspectKeys(k);
+                var m = Sample(keys, u); if (knife == 3 && kind != 3) m.x = 1;
+                drawT = 9; drawDur = 1;
+                ApplyMeleePose(r, m, k);
+                yield return null;
+                yield return Shot("k" + knife + "_" + kind + "_" + i.ToString("00"));
+            }
+            Destroy(r.gameObject);
+        }
+
+        IEnumerator LabExtra()
+        {
+            if (LabWants("pvpvm"))
+            {
+                LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+                for (int i = 0; i < GameData.Weapons.Length; i++)
+                {
+                    var r = Models.PvpViewModel(i, 0);
+                    r.transform.SetParent(cam.transform, false); r.transform.localPosition = VM_HIP + r.hipAdj; r.transform.localScale = Vector3.one * VM_SCALE;
+                    yield return LabFrames(2); yield return Shot("pv" + i.ToString("00") + "_hip");
+                    // 侧面特写（不带手）
+                    Destroy(r.gameObject);
+                    var s = Models.PvpViewModel(i, 0, false);
+                    s.transform.position = LAB + new Vector3(0, 1.2f, 0); s.transform.rotation = Quaternion.Euler(0, -90, 0);
+                    LabCam(new Vector3(0.0f, 1.25f, -1.25f), new Vector3(0, 1.2f, 0), 40);
+                    yield return LabFrames(2); yield return Shot("pv" + i.ToString("00") + "_side");
+                    Destroy(s.gameObject);
+                    LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+                }
+            }
+            for (int w = 0; w < GameData.Weapons.Length; w++)
+            {
+                if (LabWants("pvpreload" + w + ".") || LabWants("pvpreloadall")) yield return LabAnim("reload", 0, 10, w);
+                if (LabWants("pvpinspect" + w + ".") || LabWants("pvpinspectall")) yield return LabAnim("inspect", 0, 8, w);
+            }
+            if (LabWants("pvpmaps"))
+            {
+                for (int m = 0; m < GameData.PvpMapNames.Length; m++)
+                {
+                    BuildMap(900000 + m, 0);
+                    cam.fieldOfView = 60; cam.farClipPlane = 600;
+                    cam.transform.position = new Vector3(0, map.half * 1.4f, -map.half * 1.15f); cam.transform.LookAt(Vector3.zero);
+                    yield return LabFrames(4); yield return Shot("pvpmap" + m + "_top");
+                    var sp = Sim.BuyZone(map, 1);
+                    cam.fieldOfView = 75; cam.transform.position = sp + Vector3.up * 1.7f; cam.transform.rotation = Quaternion.Euler(4, 0, 0);
+                    yield return LabFrames(3); yield return Shot("pvpmap" + m + "_eye");
+                    Debug.Log("[Maps] pvp " + m + " obs=" + map.obs.Count + " spA=" + map.spA.Count + " spF=" + map.spF.Count);
+                }
+            }
+            for (int c = 0; c < 5; c++) if (LabWants("reload" + c) || LabWants("reloadall")) yield return LabAnim("reload", c, 10);
+            for (int c = 0; c < 5; c++) if (LabWants("inspect" + c) || LabWants("inspectall")) yield return LabAnim("inspect", c, 10);
+            for (int kn = 0; kn < Knives.All.Length; kn++)
+                for (int kind = 0; kind < 5; kind++)
+                    if (LabWants("knife" + kn + "." + kind) || LabWants("knifeall") || (kind == 0 && LabWants("knifeidle")))
+                        yield return LabKnife(kn, LabWants("skin") ? 2 : 0, kind, LabWants("knifeidle") ? 1 : 8);
+            if (LabWants("ui"))
+            {
+                // 商店 / 设置界面截图（临时打开 OnGUI）
+                Save.Load(); Save.D.coins = Mathf.Max(Save.D.coins, 2600);
+                labActive = false; cam.enabled = false;
+                screen = UiScreen.Shop; shopSel = 1; shopSkin = 4; yield return LabFrames(20); yield return Shot("ui_shop1");
+                shopSel = 3; shopSkin = 2; yield return LabFrames(20); yield return Shot("ui_shop2");
+                screen = UiScreen.Settings; yield return LabFrames(6); yield return Shot("ui_settings");
+                screen = UiScreen.Menu; labActive = true; cam.enabled = true; Save.Load();
+            }
+            if (LabWants("shotgrid"))
+            {
+                foreach (float sp in new[] { 0f, 50f, -50f })
+                {
+                    labShotPitch = sp; yield return LabAnim("reload", 1, 10);
+                    foreach (var f in Directory.GetFiles(labDir, "r1_*.png")) File.Move(f, Path.Combine(labDir, "p" + (sp < 0 ? "m" : "") + Mathf.Abs((int)sp) + "_" + Path.GetFileName(f)));
+                }
+                labShotPitch = 0;
+            }
+            if (LabWants("idlegrid"))
+            {
+                var C = new[] {
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero },
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(25, 0, 0) },
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(25, -20, 0) },
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(35, -25, 15) },
+                    new[] { new Vector3(0.02f, -0.02f, -0.04f), Vector3.zero, Vector3.zero, new Vector3(25, -20, 0) },
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(20, -35, 10) },
+                    new[] { new Vector3(-0.03f, 0.0f, -0.02f), Vector3.zero, new Vector3(10, -10, 0), new Vector3(20, -25, 25) },
+                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(30, -10, 35) },
+                    new[] { new Vector3(-0.05f, 0.07f, 0.0f), Vector3.zero, Vector3.zero, new Vector3(10, -15, 0) },
+                    new[] { new Vector3(-0.06f, 0.09f, -0.02f), Vector3.zero, Vector3.zero, new Vector3(30, -30, 40) },
+                };
+                for (int c = 0; c < C.Length; c++)
+                {
+                    labRp = C[c][0]; labRr = C[c][1]; labAr = C[c][2]; labHr = C[c][3];
+                    foreach (int kn in (c == 0 ? new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 } : new[] { 0, 2, 6, 8 })) { yield return LabKnife(kn, 0, 0, 1); }
+                    foreach (var f in Directory.GetFiles(labDir, "k*_0_00.png")) File.Move(f, Path.Combine(labDir, "g" + c + "_" + Path.GetFileName(f)));
+                }
+                labRp = labRr = labAr = labHr = Vector3.zero;
+            }
+            if (LabWants("karagrid"))
+            {
+                var B = new[] {
+                    new[] { new Vector3(0, 180, 0), Vector3.zero },
+                    new[] { new Vector3(118, 0, 0), new Vector3(0, 0, 180) },
+                    new[] { new Vector3(150, 0, 0), new Vector3(0, 0, 180) },
+                    new[] { new Vector3(0, 180, 0), new Vector3(0, 0, 180) },
+                    new[] { new Vector3(-150, 0, 0), Vector3.zero },
+                    new[] { new Vector3(160, 180, 0), Vector3.zero },
+                };
+                var P = new[] { new[] { Vector3.zero, Vector3.zero }, new[] { new Vector3(-0.05f, 0.07f, 0), new Vector3(10, -15, 0) }, new[] { new Vector3(-0.04f, 0.05f, 0), new Vector3(-30, -20, 30) } };
+                for (int b = 0; b < B.Length; b++)
+                    for (int p = 0; p < P.Length; p++)
+                    {
+                        karaBase1 = B[b][0]; karaBase2 = B[b][1]; labRp = P[p][0]; labHr = P[p][1];
+                        yield return LabKnife(8, 0, 0, 1);
+                        foreach (var f in Directory.GetFiles(labDir, "k8_0_00.png")) File.Move(f, Path.Combine(labDir, "kara_b" + b + "_p" + p + ".png"));
+                    }
+                labRp = labHr = Vector3.zero; karaBase1 = new Vector3(160, 180, 0); karaBase2 = Vector3.zero;
+            }
+            if (LabWants("maps"))
+            {
+                // 每种布局各拍一张俯瞰 + 一张出生点视角；最后是三个首领场地
+                var list = new List<Vector2Int>();
+                for (int a = 0; a < 3; a++) for (int l = 0; l < GameData.LayoutNames[a].Length; l++) list.Add(new Vector2Int(a * 5 + 1 + l, l));
+                list.Add(new Vector2Int(5, 0)); list.Add(new Vector2Int(10, 0)); list.Add(new Vector2Int(15, 0));
+                foreach (var it in list)
+                {
+                    GameData.forceLayout = it.y; BuildMap(1234 + it.x * 7, it.x); GameData.forceLayout = -1;
+                    cam.fieldOfView = 60; cam.farClipPlane = 600;
+                    cam.transform.position = new Vector3(0, 62, -50); cam.transform.LookAt(new Vector3(0, 0, -2));
+                    yield return LabFrames(4); yield return Shot("map_f" + it.x.ToString("00") + "_top");
+                    float cz = GameData.BossAt(it.x) >= 0 ? 18 : 0;
+                    cam.fieldOfView = 75; cam.transform.position = new Vector3(0, 1.7f, cz); cam.transform.rotation = Quaternion.Euler(4, cz > 0 ? 180 : 0, 0);
+                    yield return LabFrames(3); yield return Shot("map_f" + it.x.ToString("00") + "_eye");
+                    Debug.Log("[Maps] floor " + it.x + " layout=" + map.layout + " obs=" + map.obs.Count);
+                }
+            }
+            if (LabWants("shopall"))
+            {
+                Save.Load(); labActive = false; cam.enabled = false; screen = UiScreen.Shop;
+                for (int kn = 0; kn < Knives.All.Length; kn++) { shopSel = kn; shopSkin = 0; yield return LabFrames(12); yield return Shot("shop_" + kn); }
+                screen = UiScreen.Menu; labActive = true; cam.enabled = true;
+            }
+            for (int kn = 0; kn < Knives.All.Length; kn++)
+                if (LabWants("kclose") || LabWants("kclose" + kn))
+                {
+                    // 单把刀特写：侧面 + 斜面两张
+                    var kp = Models.Knife(kn, LabWants("skin") ? 2 : 0);
+                    float len = kn == 2 ? 1.0f : kn == 3 ? 1.05f : kn == 4 ? 0.62f : kn == 8 ? 0.3f : 0.36f;
+                    kp.transform.position = LAB + new Vector3(0, 1.2f, 0);
+                    LabCam(new Vector3(0, 1.2f, -len * 1.35f), new Vector3(0, 1.2f, 0), 40);
+                    kp.transform.rotation = Quaternion.Euler(0, 90, 0); kp.transform.position = LAB + new Vector3(0, 1.2f, 0) + new Vector3(-len * 0.25f, 0, 0);
+                    yield return LabFrames(2); yield return Shot("kc" + kn + "_side");
+                    kp.transform.rotation = Quaternion.Euler(-25, 125, 15);
+                    yield return LabFrames(2); yield return Shot("kc" + kn + "_angle");
+                    Destroy(kp.gameObject);
+                }
+            if (LabWants("knives"))
+            {
+                // 刀阵列（商店展示）
+                LabCam(new Vector3(0, 1.2f, -1.4f), new Vector3(0, 1.2f, 0), 40);
+                var list = new List<GameObject>();
+                for (int kn = 0; kn < Knives.All.Length; kn++)
+                {
+                    var kp = Models.Knife(kn, kn % Knives.Skins.Length);
+                    kp.transform.position = LAB + new Vector3(-0.8f + (kn % 5) * 0.4f, 1.45f - (kn / 5) * 0.55f, 0);
+                    kp.transform.rotation = Quaternion.Euler(0, 0, 25) * Quaternion.Euler(0, 90, 0);
+                    list.Add(kp.gameObject);
+                }
+                yield return LabFrames(2);
+                yield return Shot("knives_all");
+                foreach (var o in list) Destroy(o);
+            }
+        }
+        IEnumerator LabFrames(int n) { for (int i = 0; i < n; i++) yield return null; }
+
+        IEnumerator LabRun()
+        {
+            yield return null;
+            var studio = BuildStudio();
+            // ---------- 角色阵列 ----------
+            if (LabWants("chars"))
+            {
+                var views = new PlayerView[5];
+                for (int i = 0; i < 5; i++)
+                {
+                    views[i] = Models.Player(i, "lab" + i);
+                    views[i].transform.position = LAB + new Vector3((i - 2) * 1.5f, 0, 0);
+                    views[i].inner.localRotation = Quaternion.Euler(0, 180, 0);
+                }
+                float t = 0;
+                for (int f = 0; f < 10; f++) { t += 0.05f; foreach (var v in views) Models.AnimatePlayer(v, 0.5f, 0.05f, t); yield return null; }
+                LabCam(new Vector3(0, 1.4f, -7.2f), new Vector3(0, 1.0f, 0), 42);
+                yield return Shot("c00_lineup_front");
+                foreach (var v in views) v.inner.localRotation = Quaternion.Euler(0, 20, 0);
+                yield return LabFrames(3);
+                yield return Shot("c01_lineup_back");
+                // 单人特写：正面 3/4 + 背面 3/4 + 跑动
+                for (int i = 0; i < 5; i++)
+                {
+                    foreach (var v in views) v.gameObject.SetActive(v == views[i]);
+                    var v0 = views[i]; v0.transform.position = LAB;
+                    v0.inner.localRotation = Quaternion.Euler(0, 150, 0);
+                    LabCam(new Vector3(0.0f, 1.5f, -3.0f), new Vector3(0, 1.1f, 0), 38);
+                    for (int f = 0; f < 4; f++) { t += 0.05f; Models.AnimatePlayer(v0, 0.5f, 0.05f, t); yield return null; }
+                    yield return Shot("c1" + i + "_front");
+                    v0.inner.localRotation = Quaternion.Euler(0, 35, 0);
+                    for (int f = 0; f < 12; f++) { t += 0.05f; Models.AnimatePlayer(v0, 7f, 0.05f, t); yield return null; }
+                    yield return Shot("c2" + i + "_back_run");
+                }
+                foreach (var v in views) Destroy(v.gameObject);
+            }
+            // ---------- 第一人称枪模 ----------
+            if (LabWants("vm"))
+            {
+                LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+                for (int i = 0; i < 5; i++)
+                {
+                    var r = Models.ViewModel(i);
+                    r.transform.SetParent(cam.transform, false); r.transform.localPosition = VM_HIP + r.hipAdj; r.transform.localScale = Vector3.one * VM_SCALE;
+                    yield return LabFrames(2);
+                    yield return Shot("v0" + i + "_hip");
+                    Destroy(r.gameObject);
+                }
+            }
+            yield return LabExtra();
+            yield return new WaitForSeconds(0.3f);
+            Application.Quit();
+        }
+    }
+}
