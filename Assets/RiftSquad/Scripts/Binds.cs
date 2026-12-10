@@ -69,6 +69,7 @@ namespace RiftSquad
         public static bool Down(Act a) { var k = Key(a); return Input.GetKeyDown(k) || (a == Act.Dash && k == KeyCode.LeftShift && Input.GetKeyDown(KeyCode.RightShift)); }
         public static bool Up(Act a) { return Input.GetKeyUp(Key(a)); }
         // 蹲下方式：按住（默认）/ 切换
+        public static bool EnemyOutline { get { return PlayerPrefs.GetInt("rift_outline", 1) == 1; } set { PlayerPrefs.SetInt("rift_outline", value ? 1 : 0); } }
         public static bool CrouchToggle { get { return PlayerPrefs.GetInt("rift_crouch_toggle", 0) == 1; } set { PlayerPrefs.SetInt("rift_crouch_toggle", value ? 1 : 0); } }
         public static string Name(Act a) { return KeyName(Key(a)); }
         public static string KeyName(KeyCode k)

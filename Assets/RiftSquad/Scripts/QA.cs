@@ -32,6 +32,10 @@ namespace RiftSquad
             ClientFormulaChecks();
             try { PvpChecks(); } catch (System.Exception ex) { Check(false, "PVP checks threw " + ex); }
             try { MusicChecks(); } catch (System.Exception ex) { Check(false, "music checks threw " + ex); }
+            // 更新提示的版本比较
+            Check(Game.NewerThan("v1.2.0", "1.1.0") && Game.NewerThan("v1.1.1", "1.1.0") && Game.NewerThan("v2", "1.9.9") && Game.NewerThan("v1.10.0", "1.9.0"), "version newer");
+            Check(!Game.NewerThan("v1.1.0", "1.1.0") && !Game.NewerThan("v1.0", "1.1.0") && !Game.NewerThan("", "1.1.0") && !Game.NewerThan("v1.1.0-beta", "1.1.0"), "version not newer");
+            Check(Game.TestBuild && Game.DevBuild, "test build has F8 menu");
             log.AppendLine("[QA] checks=" + checks + " fails=" + fails + " result=" + (fails == 0 ? "PASS" : "FAIL"));
             return log.ToString();
         }
@@ -310,18 +314,34 @@ namespace RiftSquad
                 log.AppendLine(row);
             }
             Check(STK(5, 0, true, true) == 1, "AK-7 one-taps helmet at 10m");
-            Check(STK(6, 0, true, true) == 2 && STK(6, 0, false, false) == 1, "R4: 2 headshots vs helmet, 1 without");
+            Check(STK(6, 0, true, true) == 1 && GameData.ShotsToKill(GameData.Weapon(6), 0, 25, true, true) == 2, "R4: one-tap heavy within 20m, two beyond");
+            Check(STK(10, 0, false, false) >= 2, "M240 never one-taps the head");
+            Check(STK(11, 0, true, true) == 1 && GameData.Weapon(11).optic == 2 && GameData.Weapon(12).optic == 1, "AG-3 scoped one-tap; V9 red dot");
+            foreach (var w in GameData.Weapons) Check((w.optic > 0) == (w.id == 8 || w.id == 9 || w.id == 11 || w.id == 12), w.name + " optic rule");
             Check(STK(1, 0, true, true) == 1, "R50 one-taps helmet at 10m");
             Check(STK(9, 1, true, false) == 1 && STK(9, 2, true, false) > 1, "HX-50: body one-shot, legs not");
             Check(STK(8, 0, true, true) == 1 && STK(8, 1, true, false) == 2, "SR-2: head 1, body 2");
-            Check(STK(0, 0, false, false) == 1 && STK(0, 0, true, true) == 2, "P9: head 1 bare, 2 vs helmet");
+            Check(STK(0, 0, false, false) == 2 && STK(0, 1, false, false) == 4, "P9: head 2, body 4");
             Check(STK(2, 1, false, false) == 2 && STK(2, 0, true, true) == 1, "M6: body 2, head 1");
             Check(GameData.ShotsToKill(GameData.Weapon(4), 1, 2, true, false) == 1 && GameData.ShotsToKill(GameData.Weapon(4), 1, 14, true, false) >= 2, "S12: one-shot point blank, not at 14m");
-            foreach (var w in GameData.Weapons) if (w.id != 9 && w.id != 4) Check(GameData.ShotsToKill(w, 1, 10, false, false) >= 2, w.name + " cannot one-shot bare body");
+            foreach (var w in GameData.Weapons) if (w.id != 9 && w.id != 4 && w.id != 8) Check(GameData.ShotsToKill(w, 1, 10, false, false) >= 2, w.name + " cannot one-shot bare body");
             float tAk = GameData.TTK(GameData.Weapon(5), 1, 10, true, false), tM4 = GameData.TTK(GameData.Weapon(6), 1, 10, true, false), tSmg = GameData.TTK(GameData.Weapon(3), 1, 10, true, false);
             Check(tAk > 0.2f && tAk < 0.6f && tM4 > 0.2f && tM4 < 0.6f && tSmg < 0.8f, "rifle / smg body TTK within 0.2–0.8s (AK " + tAk + ", R4 " + tM4 + ", K9 " + tSmg + ")");
             Check(GameData.LossBonus(1) == 1400 && GameData.LossBonus(3) == 2400 && GameData.LossBonus(9) == 3400, "loss bonus ladder");
             Check(GameData.KillReward(3, false, false) == 600 && GameData.KillReward(9, false, false) == 100 && GameData.KillReward(-1, true, false) == 1500, "kill rewards");
+
+            // ---- 地图：两边出生点互相看不见；出生点不在障碍物里 ----
+            for (int mi = 0; mi < GameData.PvpMapNames.Length; mi++)
+            {
+                var pm = GameData.GenPvpMap(mi); int seen = 0, inside = 0;
+                foreach (var a in pm.spA) foreach (var b in pm.spB) if (!GameData.SegBlocked(a.x, a.z, b.x, b.z, pm.obs, 1.0f)) seen++;
+                foreach (var a in pm.spA.Concat(pm.spB).Concat(pm.spF)) if (GameData.InsideObstacle(a.x, a.z, 0.4f, pm.obs, 0.5f)) inside++;
+                var bzA = Sim.BuyZone(pm, 1);
+                bool zoneFree = true; for (float x = -9; x <= 9; x += 1) for (float z = -4.5f; z <= 5; z += 1) if (GameData.InsideObstacle(bzA.x + x, bzA.z + z, 0.3f, pm.obs, 0.2f)) zoneFree = false;
+                Check(seen == 0, GameData.PvpMapNames[mi] + ": spawns cannot see each other (" + seen + " open lines)");
+                Check(inside == 0 && pm.spF.Count >= 10, GameData.PvpMapNames[mi] + ": spawn points clear (" + inside + " blocked, ffa " + pm.spF.Count + ")");
+                Check(zoneFree, GameData.PvpMapNames[mi] + ": buy zone is open floor");
+            }
 
             // ---- 团队模式完整流程 ----
             Sim.pvpTestFF = false;
@@ -343,7 +363,7 @@ namespace RiftSquad
             sim.Handle(1, new ClientMsg { t = Msg.Buy, i = 5 });
             Check(p1.wP < 0 && p1.money == 800, "cannot afford AK with 800");
             sim.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.BuyKevlar });
-            Check(p1.armor == 100 && p1.money == 150, "buy kevlar 650");
+            Check(p1.armor == GameData.LightArmor && p1.money == 400, "buy light armor 400");
             sim.Handle(2, new ClientMsg { t = Msg.Buy, i = 1 });
             Check(p2.wS == 1 && p2.money == 100, "buy R50 700");
             // 购买区限制
@@ -380,7 +400,7 @@ namespace RiftSquad
             for (int i = 0; i < 6 * 20; i++) sim.Tick(0.05f);
             Check(sim.phase == Phase.Buy && sim.round == 2 && !p2.dead && p2.hp == 100, "next round respawns everyone");
             Check(p2.wS == 0 && p2.armor == 0, "dead player loses gear");
-            Check(p1.armor == 100, "survivor keeps armor");
+            Check(p1.armor == GameData.LightArmor, "survivor keeps armor");
             // 半场：第 7 回合重置经济
             sim.phase = Phase.RoundEnd; sim.pvpTimer = 0; sim.round = 6;
             sim.Tick(0.05f);
@@ -406,7 +426,7 @@ namespace RiftSquad
             ffa.Handle(1, new ClientMsg { t = Msg.PvpCfg, c = (int)PvpMode.FFA, i = 2 });
             ffa.Handle(1, new ClientMsg { t = Msg.Start });
             var f1 = ffa.players[1]; var f2 = ffa.players[2];
-            Check(ffa.phase == Phase.Round && f1.wP == 5 && f1.armor == 100, "FFA starts in round with free AK + armor");
+            Check(ffa.phase == Phase.Round && f1.wP == 5 && f1.armor == GameData.HeavyArmor, "FFA starts in round with free AK + armor");
             ffa.Handle(1, new ClientMsg { t = Msg.Buy, i = 9 });
             Check(f1.wP == 9, "FFA buy is free");
             for (int i = 0; i < 50; i++) ffa.Tick(0.05f);   // 过出生保护

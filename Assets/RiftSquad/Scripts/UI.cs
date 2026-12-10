@@ -13,7 +13,7 @@ namespace RiftSquad
         class FeedLine { public string text; public float t; }
 
         // 被 Game.cs 引用的界面状态
-        public bool pauseOpen, showTab, scopeOn;
+        public bool pauseOpen, showTab, scopeOn; public int opticOn;
         public PlayerState spectating;
         public int pickedFloor = -1;
         readonly List<DmgNum> dmgNums = new List<DmgNum>();
@@ -302,10 +302,12 @@ namespace RiftSquad
             VH = 900; VW = UnityEngine.Screen.width / S;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(S, S, 1));
             float dt = Time.unscaledDeltaTime;
-            bool wantPreview = screen == UiScreen.Menu || (screen == UiScreen.InGame && latest != null && latest.ph == Phase.Lobby);
+            bool wantPreview = (screen == UiScreen.Menu && (newRelease == null || updateDismissed)) || (screen == UiScreen.InGame && latest != null && latest.ph == Phase.Lobby);   // 更新弹窗时不画 3D 预览，免得盖住弹窗
             if (Event.current.type == EventType.Repaint) { UpdatePreview(wantPreview); UpdateShopPreview(screen == UiScreen.Shop); }
             if (bindFlash > 0 && screen != UiScreen.InGame) bindFlash -= Time.unscaledDeltaTime * 0.5f;
 
+            bool updModal = screen == UiScreen.Menu && newRelease != null && !updateDismissed;
+            if (updModal) GUI.enabled = false;   // 更新弹窗打开时，下面的主菜单按钮不响应
             switch (screen)
             {
                 case UiScreen.Menu: DrawMenu(); break;
@@ -315,6 +317,8 @@ namespace RiftSquad
                 case UiScreen.Shop: DrawShop(); break;
                 case UiScreen.Settings: DrawSettings(false); break;
             }
+            GUI.enabled = true;
+            if (screen == UiScreen.Menu) DrawVersionAndUpdate();
             DrawCheat();
         }
 

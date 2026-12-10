@@ -55,19 +55,20 @@ namespace RiftSquad
             var shell = cid == C.Assault || cid == C.Shotgun ? white : armor;
             var trim = cid == C.Assault || cid == C.Shotgun ? armor : plate;
 
-            // ---------- 腿 ----------
+            // ---------- 腿：锥管大腿 / 小腿 + 圆角护板 + 车削护膝 ----------
             System.Func<int, Transform> Leg = s => Pivot(I, new Vector3(0.125f * s * bw, 0.92f, 0), t =>
             {
-                Box(t, 0.17f * bw, 0.44f, 0.2f, 0, -0.22f, 0, suit);
-                var th = Box(t, 0.19f * bw, 0.28f, 0.11f, 0, -0.17f, 0.07f, shell); th.localRotation = Quaternion.Euler(-4, 0, 0);
-                Box(t, 0.04f, 0.2f, 0.16f, 0.1f * s * bw, -0.2f, 0, trim);                   // 大腿侧甲
-                Box(t, 0.012f, 0.12f, 0.02f, 0.122f * s * bw, -0.2f, 0.06f, glow);
-                var kn = Box(t, 0.17f * bw, 0.13f, 0.12f, 0, -0.45f, 0.08f, trim); kn.localRotation = Quaternion.Euler(-12, 0, 0); // 护膝
-                Box(t, 0.14f * bw, 0.42f, 0.17f, 0, -0.66f, 0, suit);
-                var sh = Box(t, 0.165f * bw, 0.3f, 0.08f, 0, -0.63f, 0.08f, shell); sh.localRotation = Quaternion.Euler(4, 0, 0);
-                Box(t, 0.17f * bw, 0.18f, 0.12f, 0, -0.66f, -0.07f, plate);                  // 小腿后推进器
-                Box(t, 0.08f, 0.03f, 0.02f, 0, -0.74f, -0.135f, glow);
-                Box(t, 0.2f * bw, 0.13f, 0.33f, 0, -0.865f, 0.05f, dark);                    // 靴
+                TubeObj(t, new Vector3(0, -0.03f, 0), new Vector3(0, -0.42f, 0.012f), 0.098f * bw, 0.07f * bw, suit, 1.05f);
+                PlateObj(t, 0.17f * bw, 0.25f, 0.04f, 0.05f, new Vector3(0, -0.18f, 0.08f), new Vector3(-4, 0, 0), shell);   // 大腿前甲
+                PlateObj(t, 0.2f, 0.2f, 0.03f, 0.04f, new Vector3(0.096f * s * bw, -0.19f, 0), Vector3.zero, trim, true);     // 大腿侧甲
+                Box(t, 0.012f, 0.12f, 0.02f, 0.114f * s * bw, -0.2f, 0.05f, glow);
+                var kn = LatheY(t, "knee", new Vector3(0, -0.45f, 0.06f), 1.1f * bw, 0.8f, trim, -0.06f, 0.0f, -0.05f, 0.06f, 0.0f, 0.07f, 0.04f, 0.055f, 0.06f, 0.0f);   // 护膝
+                kn.localRotation = Quaternion.Euler(80, 0, 0);
+                TubeObj(t, new Vector3(0, -0.47f, 0), new Vector3(0, -0.8f, -0.01f), 0.078f * bw, 0.056f * bw, suit, 1.05f);
+                PlateObj(t, 0.15f * bw, 0.3f, 0.035f, 0.05f, new Vector3(0, -0.63f, 0.065f), new Vector3(4, 0, 0), shell);    // 护胫
+                Box(t, 0.15f * bw, 0.17f, 0.1f, 0, -0.66f, -0.06f, plate);                    // 小腿后推进器
+                Box(t, 0.08f, 0.03f, 0.02f, 0, -0.74f, -0.115f, glow);
+                Box(t, 0.2f * bw, 0.13f, 0.33f, 0, -0.865f, 0.05f, dark);                     // 靴
                 Box(t, 0.205f * bw, 0.035f, 0.34f, 0, -0.925f, 0.05f, plate);
                 Box(t, 0.19f * bw, 0.06f, 0.1f, 0, -0.84f, 0.17f, trim).localRotation = Quaternion.Euler(-25, 0, 0);
                 if (cid == C.Gunslinger && s < 0)                                             // 腿挂枪套
@@ -75,38 +76,36 @@ namespace RiftSquad
             });
             v.legL = Leg(1); v.legR = Leg(-1);
 
-            // ---------- 骨盆 / 腰 ----------
-            Box(I, 0.42f * bw, 0.2f, 0.26f, 0, 0.96f, 0, dark);
-            Box(I, 0.46f * bw, 0.06f, 0.29f, 0, 1.04f, 0, plate);
+            // ---------- 骨盆 / 腰：车削出收腰 ----------
+            LatheY(I, "pelvis", Vector3.zero, 1.12f * bw, 0.68f, dark, 0.84f, 0.0f, 0.85f, 0.15f, 0.93f, 0.2f, 1.0f, 0.19f, 1.05f, 0.16f, 1.06f, 0.0f);
+            LatheY(I, "belt", Vector3.zero, 1.15f * bw, 0.7f, plate, 1.015f, 0.195f, 1.025f, 0.205f, 1.055f, 0.205f, 1.065f, 0.19f);
             Box(I, 0.08f, 0.05f, 0.02f, 0, 1.04f, 0.15f, glow);
-            foreach (int s in new[] { -1, 1 }) { var hp = Box(I, 0.1f, 0.18f, 0.22f, 0.24f * s * bw, 0.93f, 0, trim); hp.localRotation = Quaternion.Euler(0, 0, 8 * s); }
-            // ---------- 躯干 ----------
-            Box(I, 0.34f * bw, 0.22f, 0.21f, 0, 1.15f, 0, suit);                              // 腹部
-            for (int k = 0; k < 3; k++) Box(I, 0.22f * bw - k * 0.02f, 0.05f, 0.04f, 0, 1.08f + k * 0.065f, 0.11f, plate);
-            var chest = Mesh(I, MeshGen.Prism(4, 0.31f * bw, 0.42f, 1.32f), new Vector3(0, 1.22f, 0), suit);
-            chest.localRotation = Quaternion.Euler(0, 45, 0); chest.localScale = new Vector3(1, 1, 0.62f);
-            var cp = Mesh(I, MeshGen.Prism(4, 0.28f * bw, 0.3f, 1.3f), new Vector3(0, 1.3f, 0.06f), shell);
-            cp.localRotation = Quaternion.Euler(0, 45, 0); cp.localScale = new Vector3(1, 1, 0.6f);
+            foreach (int s in new[] { -1, 1 }) PlateObj(I, 0.2f, 0.17f, 0.03f, 0.04f, new Vector3(0.235f * s * bw, 0.92f, 0), new Vector3(0, 0, 8 * s), trim, true);   // 胯甲
+            // ---------- 躯干：车削胸廓 + 三道分段腹甲环 + 胸甲板 ----------
+            LatheY(I, "abdomen", Vector3.zero, 1.05f * bw, 0.66f, suit, 1.05f, 0.155f, 1.15f, 0.15f, 1.25f, 0.165f);
+            for (int k = 0; k < 3; k++)
+            {
+                float y = 1.085f + k * 0.055f, r = 0.158f + k * 0.006f;
+                LatheY(I, "abSeg", Vector3.zero, 1.05f * bw, 0.7f, plate, y - 0.022f, r, y - 0.016f, r + 0.013f, y + 0.016f, r + 0.013f, y + 0.022f, r);
+            }
+            LatheY(I, "chest", Vector3.zero, 1.0f * bw, 0.64f, suit, 1.22f, 0.17f, 1.3f, 0.205f, 1.42f, 0.222f, 1.52f, 0.215f, 1.59f, 0.18f, 1.63f, 0.11f, 1.635f, 0.0f);
+            LatheY(I, "cuirass", new Vector3(0, 0, 0.012f), 1.0f * bw, 0.66f, shell, 1.27f, 0.19f, 1.32f, 0.212f, 1.42f, 0.228f, 1.5f, 0.222f, 1.55f, 0.2f);
             foreach (int s in new[] { -1, 1 })
             {
-                var pec = Box(I, 0.17f * bw, 0.13f, 0.05f, 0.11f * s * bw, 1.37f, 0.2f, shell); pec.localRotation = Quaternion.Euler(-8, 10 * s, 0);
-                Box(I, 0.05f, 0.11f, 0.03f, 0.2f * s * bw, 1.33f, 0.19f, trim);
-                Box(I, 0.012f, 0.08f, 0.012f, 0.06f * s, 1.3f, 0.225f, glow);                 // 胸口灯条
+                var pec = PlateObj(I, 0.16f * bw, 0.13f, 0.04f, 0.045f, new Vector3(0.1f * s * bw, 1.42f, 0.135f), new Vector3(-10, 14 * s, 0), shell); // 胸甲板
+                Box(I, 0.012f, 0.08f, 0.012f, 0.055f * s, 1.33f, 0.17f, glow);                 // 胸口灯条
             }
-            Box(I, 0.07f, 0.07f, 0.03f, 0, 1.3f, 0.225f, plate); Sph(I, 0.022f, 0, 1.3f, 0.24f, glow);   // 核心
-            Box(I, 0.3f * bw, 0.08f, 0.24f, 0, 1.6f, 0, plate);                                // 领口
-            Box(I, 0.13f, 0.16f, 0.13f, 0, 1.66f, 0, suit);                                     // 颈
+            PlateObj(I, 0.07f, 0.07f, 0.03f, 0.02f, new Vector3(0, 1.31f, 0.15f), Vector3.zero, plate); Sph(I, 0.022f, 0, 1.31f, 0.168f, glow);   // 核心
+            LatheY(I, "collar", Vector3.zero, 1.05f * bw, 0.85f, plate, 1.56f, 0.17f, 1.6f, 0.18f, 1.64f, 0.15f, 1.66f, 0.09f);
+            TubeObj(I, new Vector3(0, 1.62f, 0), new Vector3(0, 1.72f, 0), 0.06f, 0.055f, suit);   // 颈
             Box(I, 0.16f, 0.04f, 0.15f, 0, 1.7f, 0, plate);
 
-            // ---------- 肩甲 ----------
+            // ---------- 肩甲：顶壳 + 多片叠甲 ----------
             float padS = heavy ? 1.3f : slim ? 0.8f : 0.95f;
             foreach (int s in new[] { -1, 1 })
             {
-                float sx = 0.34f * s * bw;
-                var sp = Box(I, 0.22f * padS, 0.13f, 0.3f * Mathf.Min(1.2f, padS), sx, 1.6f, 0, shell); sp.localRotation = Quaternion.Euler(0, 0, -16 * s);
-                Box(sp, 0.21f * padS, 0.07f, 0.27f * Mathf.Min(1.2f, padS), 0.012f * s, -0.09f, 0, trim);
-                Box(sp, 0.02f * padS, 0.02f, 0.2f, 0.09f * s * padS, 0.067f, 0, glow);
-                if (heavy) { Box(sp, 0.2f * padS, 0.06f, 0.3f, 0.015f * s, -0.16f, 0, plate); Box(sp, 0.06f, 0.12f, 0.06f, 0.0f, 0.1f, -0.06f, trim); }
+                var sp = Pauldron(I, new Vector3(0.33f * s * bw, 1.62f, 0), s, padS, heavy ? 4 : slim ? 2 : 3, shell, trim, glow);
+                if (heavy) { Box(sp, 0.06f, 0.12f, 0.06f, 0.0f, 0.1f, -0.06f, trim); }
             }
 
             // ---------- 头 ----------
@@ -135,12 +134,13 @@ namespace RiftSquad
                 var sh = new Vector3(0.32f * s * bw, 0.08f, -0.02f);
                 var elbow = Vector3.Lerp(sh, hand, 0.5f) + new Vector3(0.1f * s, -0.14f, -0.06f);
                 float aw = heavy ? 1.25f : slim ? 0.9f : 1f;
-                Limb(aim, sh, elbow, 0.12f * aw, 0.12f * aw, suit);
+                TubeObj(aim, sh, elbow, 0.062f * aw, 0.054f * aw, suit);
                 Limb(aim, sh + new Vector3(0.02f * s, 0, 0), Vector3.Lerp(sh, elbow, 0.55f) + new Vector3(0.02f * s, 0, 0), 0.135f * aw, 0.12f * aw, trim);
-                Box(aim, 0.13f * aw, 0.1f, 0.13f, elbow.x, elbow.y, elbow.z, plate);
-                Limb(aim, elbow, hand, 0.095f * aw, 0.095f * aw, suit);
+                Sph(aim, 0.06f * aw, elbow.x, elbow.y, elbow.z, plate);
+                TubeObj(aim, elbow, hand + (elbow - hand).normalized * 0.09f * aw, 0.052f * aw, 0.036f * aw, suit);
                 Limb(aim, elbow + new Vector3(0, 0.05f * aw, 0), Vector3.Lerp(elbow, hand, 0.7f) + new Vector3(0, 0.05f * aw, 0), 0.1f * aw, 0.03f, shell);
-                Glove(aim, hand, glove, plate, aw);
+                // 有关节的手（三节指骨 + 对掌拇指 + 腕关节 / 护腕），握把中心正好落在 hand 上
+                BuildHand(aim, hand + new Vector3(0.029f * s, 0, -0.04f) * aw, Quaternion.identity, s, cid, HandPose.Fist, aw * 1.05f);
             };
             Arm(-1, gR); Arm(1, gL);
 
@@ -149,7 +149,9 @@ namespace RiftSquad
                 // ===== C-23：重装突击兵 —— 棱角头盔 + T 形面罩 + 肩载导弹舱 + 战术披挂 =====
                 case C.Assault:
                     {
-                        Box(H, 0.27f, 0.25f, 0.29f, 0, 0.02f, 0, white);
+                        // 头盔：侧面是一把往后掠的楔形（前额压低成眉檐，后脑拖出一条尾），不再是圆球
+                        Profile(H, "helm", Vector3.zero, 0.27f, 0.035f, white, 0.17f, 0.07f, 0.12f, 0.15f, 0.0f, 0.18f, -0.13f, 0.15f, -0.26f, 0.06f, -0.22f, -0.02f, -0.12f, -0.06f, -0.04f, -0.12f, 0.1f, -0.12f, 0.15f, -0.02f);
+                        foreach (int s in new[] { -1, 1 }) Profile(H, "cheek", new Vector3(0.14f * s, 0, 0), 0.03f, 0.01f, armor, 0.13f, 0.02f, 0.06f, 0.06f, -0.08f, 0.04f, -0.12f, -0.06f, 0.02f, -0.12f, 0.12f, -0.08f);   // 颊甲
                         var face = Mesh(H, MeshGen.Prism(4, 0.17f, 0.18f), new Vector3(0, 0.0f, 0.1f), white); face.localRotation = Quaternion.Euler(90, 45, 0); face.localScale = new Vector3(1, 0.6f, 1);
                         Box(H, 0.22f, 0.04f, 0.03f, 0, 0.04f, 0.155f, visor);                      // T 面罩横条
                         Box(H, 0.04f, 0.1f, 0.03f, 0, -0.01f, 0.158f, visor);                     // 竖条
@@ -174,7 +176,9 @@ namespace RiftSquad
                 // ===== 罗恩-撕裂者：机甲重拳手 —— 巨型肩甲 + 背部排气管 + 臂盾 + 装甲裙 =====
                 case C.Shotgun:
                     {
-                        Box(H, 0.33f, 0.28f, 0.33f, 0, 0.0f, 0, white);
+                        // 头盔：方肩梯形炮塔盔，宽而低，头埋进高领里
+                        Profile(H, "helm", Vector3.zero, 0.36f, 0.04f, white, 0.17f, -0.08f, 0.18f, 0.08f, 0.1f, 0.15f, -0.12f, 0.15f, -0.19f, 0.06f, -0.17f, -0.12f, 0.06f, -0.14f);
+                        foreach (int s in new[] { -1, 1 }) for (int k = 0; k < 3; k++) Box(H, 0.015f, 0.015f, 0.12f, 0.185f * s, -0.04f + k * 0.04f, -0.03f, dark);   // 侧面散热栅
                         Box(H, 0.34f, 0.1f, 0.26f, 0, -0.12f, 0.04f, armor);                      // 下颚护甲
                         Box(H, 0.28f, 0.035f, 0.03f, 0, 0.03f, 0.168f, visor);                    // 单条视缝
                         for (int i = 0; i < 4; i++) Box(H, 0.012f, 0.06f, 0.02f, -0.06f + i * 0.04f, -0.11f, 0.175f, dark);
@@ -203,14 +207,15 @@ namespace RiftSquad
                 // ===== 渡鸦：幽影狙击手 —— 兜帽斗篷 + 单眼面罩 + 刃羽机械翼 =====
                 case C.Sniper:
                     {
-                        var hm = Sph(H, 0.15f, 0, 0.02f, 0, armor); hm.localScale = new Vector3(0.28f, 0.31f, 0.33f);
-                        Box(H, 0.2f, 0.12f, 0.08f, 0, -0.06f, 0.11f, dark);                       // 面罩
+                        var hm = LatheY(H, "skull", Vector3.zero, 0.92f, 1.05f, armor, -0.12f, 0.0f, -0.1f, 0.1f, 0.02f, 0.13f, 0.1f, 0.1f, 0.14f, 0.0f);
+                        // 鸦喙面罩：从眼下往前下方伸出一截尖喙，侧影一眼认得出
+                        Profile(H, "beak", Vector3.zero, 0.08f, 0.02f, dark, 0.08f, 0.02f, 0.3f, -0.1f, 0.06f, -0.12f, 0.04f, -0.04f);
+                        Box(H, 0.2f, 0.1f, 0.06f, 0, -0.06f, 0.1f, dark);                         // 面罩
                         Box(H, 0.22f, 0.025f, 0.04f, 0, 0.03f, 0.135f, plate);
                         Sph(H, 0.026f, 0.04f, 0.03f, 0.155f, visor);                               // 单眼
                         v.eye = Sph(H, 0.012f, 0.04f, 0.03f, 0.172f, glow);
-                        var hood = Sph(H, 0.2f, 0, 0.05f, -0.04f, fabric); hood.localScale = new Vector3(0.36f, 0.38f, 0.4f);   // 兜帽
-                        var cowl = Box(H, 0.3f, 0.04f, 0.16f, 0, 0.17f, 0.08f, fabric); cowl.localRotation = Quaternion.Euler(-18, 0, 0);
-                        var tip = Box(H, 0.06f, 0.08f, 0.14f, 0, 0.18f, -0.2f, fabric); tip.localRotation = Quaternion.Euler(35, 0, 0);
+                        // 兜帽：前沿压到眉上，后面拖成一个往后上翘的尖角
+                        Profile(H, "hood", Vector3.zero, 0.34f, 0.03f, fabric, 0.16f, 0.12f, 0.06f, 0.2f, -0.12f, 0.2f, -0.36f, 0.3f, -0.2f, 0.06f, -0.16f, -0.12f, -0.02f, -0.16f, 0.04f, -0.08f, -0.02f, 0.06f, 0.12f, 0.1f);
                         Box(I, 0.42f, 0.1f, 0.34f, 0, 1.6f, -0.02f, fabric);                       // 披肩
                         // 斗篷：主体 + 三条碎边
                         Cloth(v, I, new Vector3(0, 1.62f, -0.3f), new Vector3(5, 0, 0), 0.56f, 1.0f, 4, 0.02f, fabric, 1.1f);
@@ -241,8 +246,10 @@ namespace RiftSquad
                 // ===== 伏特：电弧工程师 —— 工具背包 + 两条机械臂 + 护目镜 + 伴飞无人机 =====
                 case C.Engineer:
                     {
-                        var hm = Sph(H, 0.16f, 0, 0.02f, 0, armor); hm.localScale = new Vector3(0.31f, 0.32f, 0.34f);
-                        Box(H, 0.22f, 0.1f, 0.08f, 0, -0.05f, 0.11f, plate);                       // 呼吸面罩
+                        var hm = LatheY(H, "skull", Vector3.zero, 1.0f, 1.08f, armor, -0.13f, 0.0f, -0.1f, 0.12f, 0.03f, 0.15f, 0.11f, 0.12f, 0.16f, 0.0f);
+                        foreach (int s in new[] { -1, 1 }) LatheY(H, "earmuff", new Vector3(0.155f * s, 0, 0), 1, 1, dark, -0.06f, 0.0f, -0.05f, 0.05f, 0.05f, 0.05f, 0.06f, 0.0f).localRotation = Quaternion.Euler(0, 0, 90);   // 工程师降噪耳罩
+                        Profile(H, "resp", new Vector3(0, -0.02f, 0), 0.16f, 0.015f, plate, 0.1f, -0.03f, 0.17f, -0.06f, 0.16f, -0.12f, 0.08f, -0.13f);   // 扁平棱角呼吸面罩（不再是圆球）
+                        foreach (int s in new[] { -1, 1 }) Box(H, 0.012f, 0.05f, 0.02f, 0.05f * s, -0.09f, 0.165f, dark);   // 两条进气栅   // 呼吸器
                         foreach (int s in new[] { -1, 1 }) { CylZ(H, 0.035f, 0.04f, 0.06f * s, 0.06f, 0.15f, dark, 12); CylZ(H, 0.028f, 0.01f, 0.06f * s, 0.06f, 0.172f, visor, 12); }
                         Box(H, 0.3f, 0.025f, 0.2f, 0, 0.06f, 0.05f, fabric2);                      // 护目镜带
                         foreach (int s in new[] { -1, 1 }) Cyl(H, 0.04f, 0.05f, 0.155f * s, 0.0f, 0, steel).localRotation = Quaternion.Euler(0, 0, 90);
@@ -280,13 +287,16 @@ namespace RiftSquad
                 // ===== 凯恩-死线：赛博枪手 —— 帽檐盔冠 + 发光独眼 + 长风衣 + 飘动围巾 =====
                 default:
                     {
-                        var hm = Sph(H, 0.15f, 0, 0.0f, 0, plate); hm.localScale = new Vector3(0.29f, 0.31f, 0.32f);
-                        Box(H, 0.22f, 0.08f, 0.1f, 0, -0.07f, 0.1f, dark);                         // 口罩
+                        var hm = LatheY(H, "skull", Vector3.zero, 0.92f, 1.05f, plate, -0.13f, 0.0f, -0.11f, 0.09f, 0.0f, 0.14f, 0.1f, 0.12f, 0.14f, 0.0f);   // 窄脸长颅
+                        Profile(H, "jaw", Vector3.zero, 0.2f, 0.02f, dark, 0.15f, -0.02f, 0.14f, -0.1f, 0.06f, -0.15f, -0.06f, -0.12f, -0.04f, -0.02f);   // 棱角下颌口罩（不再是一颗圆球）
                         Box(H, 0.2f, 0.03f, 0.04f, 0, 0.03f, 0.13f, dark);
                         Sph(H, 0.022f, -0.05f, 0.03f, 0.15f, visor); v.eye = Sph(H, 0.013f, -0.05f, 0.03f, 0.165f, glow); // 独眼
                         Limb(H, new Vector3(-0.05f, 0.03f, 0.16f), new Vector3(-0.17f, 0.04f, 0.06f), 0.006f, 0.006f, glow);
-                        var brim = Cyl(H, 0.27f, 0.025f, 0, 0.12f, 0, dark); brim.localRotation = Quaternion.Euler(-6, 0, 0); brim.localScale = new Vector3(0.54f, 0.025f, 0.62f);
-                        Cyl(H, 0.14f, 0.15f, 0, 0.2f, 0, dark); Cyl(H, 0.145f, 0.025f, 0, 0.15f, 0, glow);
+                        // 宽檐帽：两侧上卷的帽檐 + 收腰的帽冠 + 顶部中间压出一道折痕
+                        LatheY(H, "brim", new Vector3(0, 0.12f, 0), 1.0f, 1.15f, dark, -0.004f, 0.13f, 0.002f, 0.24f, 0.03f, 0.29f, 0.042f, 0.295f, 0.034f, 0.28f, 0.014f, 0.24f, 0.012f, 0.13f).localRotation = Quaternion.Euler(-6, 0, 0);   // 闭合截面：有厚度，从下面看也是实心的
+                        LatheY(H, "crown", new Vector3(0, 0.12f, 0), 0.95f, 1.1f, dark, 0.0f, 0.145f, 0.06f, 0.14f, 0.13f, 0.13f, 0.16f, 0.09f, 0.15f, 0.0f);
+                        LatheY(H, "band", new Vector3(0, 0.12f, 0), 0.95f, 1.1f, glow, 0.012f, 0.148f, 0.03f, 0.146f);
+                        Box(H, 0.02f, 0.03f, 0.2f, 0, 0.27f, 0, plate);
                         var crest = Box(H, 0.02f, 0.06f, 0.24f, 0, 0.29f, -0.02f, armor); crest.localRotation = Quaternion.Euler(-8, 0, 0);
                         // 高领 + 围巾（飘在身后）
                         Box(I, 0.34f, 0.14f, 0.3f, 0, 1.62f, -0.01f, fabric);

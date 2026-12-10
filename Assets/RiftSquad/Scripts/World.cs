@@ -8,7 +8,7 @@ namespace RiftSquad
     public class Mood
     {
         public Color skyTop, skyMid, skyHorizon, nebula, rift, ambSky, ambEq, ambGround, sunColor, fog, accent2;
-        public float sunIntensity, fogStart, fogEnd, exposure = 1.15f; public Vector3 sunEuler, riftDir;
+        public float sunIntensity, fogStart, fogEnd, exposure = 1.15f, stars = 1; public Vector3 sunEuler, riftDir;
         public Color postTint = Color.white;
     }
 
@@ -68,7 +68,7 @@ namespace RiftSquad
             {
                 skyMat.SetColor("_Top", m.skyTop); skyMat.SetColor("_Mid", m.skyMid); skyMat.SetColor("_Horizon", m.skyHorizon);
                 skyMat.SetColor("_Neb", m.nebula); skyMat.SetColor("_Rift", m.rift);
-                skyMat.SetVector("_RiftDir", m.riftDir); skyMat.SetFloat("_Seed", (seed % 1000) * 0.37f);
+                skyMat.SetVector("_RiftDir", m.riftDir); skyMat.SetFloat("_Seed", (seed % 1000) * 0.37f); skyMat.SetFloat("_Stars", m.stars);
                 RenderSettings.skybox = skyMat;
                 cam.clearFlags = CameraClearFlags.Skybox;
             }
@@ -91,6 +91,7 @@ namespace RiftSquad
         // ---------------- 地图 ----------------
         public static GameObject Build(MapData map, Mood mood)
         {
+            if (map.pvp >= 0) return WorldPvp.Build(map, mood);
             var th = map.theme;
             var root = new GameObject("Map");
             var R = new GameData.Rng(map.seed ^ 0x5bd1e995);

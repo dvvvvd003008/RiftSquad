@@ -100,6 +100,7 @@ namespace RiftSquad
                 {
                     if (a0[i] == "-riftpvp") int.TryParse(a0[i + 1], out pm);
                     if (a0[i] == "-riftpvpmap") int.TryParse(a0[i + 1], out pmap);
+                    if (a0[i] == "-riftpvpshot") pvpShotDir = a0[i + 1];
                     if (a0[i] == "-riftn") int.TryParse(a0[i + 1], out need);
                     if (a0[i] == "-rifttime") float.TryParse(a0[i + 1], out dur);
                     if (a0[i] == "-riftmp") mpp = a0[i + 1];
@@ -197,7 +198,7 @@ namespace RiftSquad
                     Vector4 ls;
                     if (!lastSeen.TryGetValue(e.id, out ls)) { lastSeen[e.id] = new Vector4(e.x, e.z, Time.time, 0); continue; }
                     if (new Vector2(e.x - ls.x, e.z - ls.y).magnitude > 0.6f) { lastSeen[e.id] = new Vector4(e.x, e.z, Time.time, 0); continue; }
-                    if (ls.w == 0 && Time.time - ls.z > 8 && d.fly <= 0 && d.spd > 0.5f && !d.boss && new Vector2(e.x - pos.x, e.z - pos.z).magnitude > 6)
+                    if (ls.w == 0 && Time.time - ls.z > 8 && d.fly <= 0 && d.spd > 0.5f && !d.boss && new Vector2(e.x - pos.x, e.z - pos.z).magnitude > (d.pref > 0 ? 30 : 6))   // 远程怪在 30 米内站桩射击是正常行为，和 Sim.CheckStuck 判定一致
                     {
                         lastSeen[e.id] = new Vector4(ls.x, ls.y, ls.z, 1);
                         if (stuckLogged++ < 12) sb.AppendFormat("  STUCK? floor {0} {1} at ({2:0.0},{3:0.0}) player ({4:0.0},{5:0.0})\n", latest.fl, d.key, e.x, e.z, pos.x, pos.z);

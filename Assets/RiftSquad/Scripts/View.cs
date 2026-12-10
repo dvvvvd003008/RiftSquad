@@ -154,140 +154,261 @@ namespace RiftSquad
             {
                 case "crawler":
                     {
-                        Box(I, 0.85f, 0.5f, 0.8f, 0, 0.6f, 0.05f, body, true);
-                        var ab = Sph(I, 0.42f, 0, 0.66f, -0.55f, skin, true); ab.localScale = new Vector3(0.84f, 0.7f, 1.1f);
-                        for (int k = 0; k < 3; k++) Box(I, 0.62f - k * 0.12f, 0.05f, 0.08f, 0, 0.95f - k * 0.03f, -0.35f - k * 0.22f, glowM);
+                        // 裂隙爬行者：三段式甲壳虫——宽扁的胸节 + 叠瓦背甲 + 鼓起的发光腹节，六条两节腿，钳状口器
+                        Hid(Box(I, 0.85f, 0.5f, 0.8f, 0, 0.6f, 0.05f, body, true));
+                        var ab = Hid(Sph(I, 0.42f, 0, 0.66f, -0.55f, skin, true)); ab.localScale = new Vector3(0.84f, 0.7f, 1.1f);
+                        LatheZ(I, "thorax", new Vector3(0, 0.66f, 0.08f), 1.35f, 0.72f, body, -0.38f, 0.0f, -0.32f, 0.2f, -0.12f, 0.3f, 0.16f, 0.3f, 0.36f, 0.22f, 0.44f, 0.0f).localRotation = Quaternion.Euler(-24, 0, 0);   // 前半身抬起
+                        TubeObj(I, new Vector3(0, 0.78f, 0.36f), new Vector3(0, hy - 0.06f, 0.42f), 0.15f, 0.13f, skin);   // 颈节
+                        LatheZ(I, "abdomen", new Vector3(0, 0.66f, -0.5f), 1.0f, 0.8f, skin, -0.5f, 0.0f, -0.44f, 0.18f, -0.22f, 0.36f, 0.04f, 0.35f, 0.16f, 0.22f, 0.22f, 0.0f);
+                        for (int k = 0; k < 3; k++) LatheZ(I, "abBand", new Vector3(0, 0.66f, -0.7f + k * 0.17f), 1.0f, 0.8f, glowM, -0.012f, 0.0f, -0.01f, 0.3f + k * 0.02f, 0.01f, 0.3f + k * 0.02f, 0.012f, 0.0f);
                         for (int k = 0; k < 3; k++)
                         {
-                            Box(I, 0.9f - k * 0.1f, 0.12f, 0.32f, 0, 0.9f + k * 0.02f, 0.25f - k * 0.27f, body).localRotation = Quaternion.Euler(-8, 0, 0);
-                            Spike(I, 0.06f, 0.32f, new Vector3(0, 1.05f + k * 0.02f, 0.25f - k * 0.27f), new Vector3(-25, 0, 0), bone);
+                            float z = 0.3f - k * 0.26f, sc = 1 - k * 0.1f;
+                            LatheY(I, "plate", new Vector3(0, 0.79f - k * 0.015f, z), 1.55f * sc, 0.75f, body, -0.04f, 0.27f * sc, 0.02f, 0.26f * sc, 0.07f, 0.18f * sc, 0.1f, 0.0f);   // 叠瓦背甲
+                            Spike(I, 0.05f, 0.28f, new Vector3(0, 0.9f - k * 0.015f, z - 0.04f), new Vector3(-35, 0, 0), bone);
                         }
-                        Box(I, 0.32f, 0.38f, 0.32f, 0, 0.88f, 0.38f, body).localRotation = Quaternion.Euler(-35, 0, 0);
-                        v.head = H(Sph(I, hr, 0, hy, 0.45f, skin, true));
-                        Box(I, hr * 1.7f, hr * 0.5f, hr * 1.2f, 0, hy + hr * 0.6f, 0.4f, body).localRotation = Quaternion.Euler(-12, 0, 0);
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0.45f, skin, true)));
+                        LatheZ(I, "skull", new Vector3(0, hy, 0.42f), 1.25f, 0.85f, skin, -0.2f, 0.0f, -0.12f, hr * 0.92f, 0.05f, hr, 0.2f, hr * 0.7f, 0.28f, 0.0f);
                         foreach (int s in new[] { -1, 1 })
                         {
-                            Sph(I, 0.06f, 0.12f * s, hy + 0.06f, 0.72f, eye); Sph(I, 0.04f, 0.2f * s, hy + 0.12f, 0.66f, eye);
-                            Spike(I, 0.05f, 0.34f, new Vector3(0.12f * s, hy - 0.16f, 0.72f), new Vector3(70, -s * 25, 0), bone);
+                            Sph(I, 0.055f, 0.11f * s, hy + 0.07f, 0.7f, eye); Sph(I, 0.035f, 0.19f * s, hy + 0.11f, 0.64f, eye); Sph(I, 0.03f, 0.06f * s, hy + 0.13f, 0.66f, eye);
+                            // 钳状口器：两节弯钩
+                            var m0 = new Vector3(0.1f * s, hy - 0.1f, 0.62f); var m1 = m0 + new Vector3(0.1f * s, -0.04f, 0.16f); var m2 = m1 + new Vector3(-0.08f * s, -0.02f, 0.1f);
+                            TubeObj(I, m0, m1, 0.04f, 0.03f, body); TubeObj(I, m1, m2, 0.028f, 0.012f, bone);
                         }
                         for (int k = 0; k < 3; k++)
                             foreach (int s in new[] { -1, 1 })
                             {
                                 float z = 0.32f - k * 0.32f;
-                                v.legs.Add(Pivot(I, new Vector3(0.42f * s, 0.62f, z), t =>
+                                v.legs.Add(Pivot(I, new Vector3(0.36f * s, 0.62f, z), t =>
                                 {
-                                    Box(t, 0.42f, 0.1f, 0.1f, 0.2f * s, 0.1f, 0, body).localRotation = Quaternion.Euler(0, 0, 28 * s);
-                                    Box(t, 0.08f, 0.62f, 0.08f, 0.42f * s, -0.18f, 0, skin).localRotation = Quaternion.Euler(0, 0, -12 * s);
-                                    Spike(t, 0.04f, 0.18f, new Vector3(0.46f * s, -0.52f, 0), new Vector3(180, 0, 0), bone);
+                                    var knee = new Vector3(0.34f * s, 0.24f, 0); var foot = new Vector3(0.52f * s, -0.55f, 0.02f);
+                                    TubeObj(t, Vector3.zero, knee, 0.06f, 0.045f, body);                 // 股节（往上拱）
+                                    Sph(t, 0.055f, knee.x, knee.y, knee.z, skin);
+                                    TubeObj(t, knee, foot, 0.042f, 0.018f, skin);                       // 胫节
+                                    Spike(t, 0.03f, 0.12f, foot + new Vector3(0, -0.02f, 0), new Vector3(180, 0, 0), bone);
                                 }));
                             }
                         break;
                     }
                 case "spitter":
                     {
-                        Cyl(I, 0.48f, 0.26f, 0, 0.13f, 0, body);
+                        // 酸液射手：三足架 + 半透明的发光酸囊 + 弯曲长颈，头部是一根往前喷的喉管
+                        Cyl(I, 0.45f, 1.4f, 0, 0.7f, 0, dark, true).GetComponent<Renderer>().enabled = false; // 命中体积
+                        var acid = Mats.Glow(GameData.Hex(0xb6ff4a), 0.55f);
                         for (int k = 0; k < 3; k++)
                         {
-                            float a = k * 120 * Mathf.Deg2Rad;
-                            Box(I, 0.22f, 0.18f, 0.34f, Mathf.Sin(a) * 0.45f, 0.09f, Mathf.Cos(a) * 0.45f, body).localRotation = Quaternion.Euler(0, k * 120, 0);
+                            float a = k * 120 * Mathf.Deg2Rad + 0.5f; var dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                            int kk = k;
+                            v.legs.Add(Pivot(I, new Vector3(0, 0.62f, 0) + dir * 0.22f, t =>
+                            {
+                                var knee = dir * 0.38f + new Vector3(0, 0.12f, 0); var foot = dir * 0.62f + new Vector3(0, -0.6f, 0);
+                                TubeObj(t, Vector3.zero, knee, 0.07f, 0.05f, body); Sph(t, 0.06f, knee.x, knee.y, knee.z, skin);
+                                TubeObj(t, knee, foot, 0.048f, 0.022f, skin);
+                            }));
                         }
-                        Cyl(I, 0.45f, 1.4f, 0, 0.7f, 0, dark, true).GetComponent<Renderer>().enabled = false; // 命中体积
-                        var sac = Sph(I, 0.52f, 0, 0.9f, -0.05f, skin); sac.localScale = new Vector3(1.0f, 1.35f, 0.95f);
-                        Sph(I, 0.28f, 0, 0.92f, 0.3f, glowM);
-                        for (int k = 0; k < 3; k++) Cyl(I, 0.54f - Mathf.Abs(k - 1) * 0.08f, 0.07f, 0, 0.55f + k * 0.35f, -0.05f, body);
-                        Box(I, 0.95f, 0.22f, 0.5f, 0, 1.42f, 0, body);
-                        foreach (int s in new[] { -1, 1 })
-                        {
-                            Box(I, 0.32f, 0.2f, 0.4f, 0.5f * s, 1.48f, 0, skin).localRotation = Quaternion.Euler(0, 0, -15 * s);
-                            Box(I, 0.14f, 0.8f, 0.14f, 0.58f * s, 1.0f, 0.12f, body).localRotation = Quaternion.Euler(-15, 0, 17 * s);
-                            Box(I, 0.18f, 0.18f, 0.22f, 0.66f * s, 0.6f, 0.24f, skin);
-                            CylZ(I, 0.07f, 0.5f, 0.28f * s, 1.15f, -0.48f, body);
-                        }
-                        v.head = H(Sph(I, hr, 0, hy, 0, skin, true));
-                        Box(I, hr * 1.9f, hr * 0.7f, hr * 1.4f, 0, hy + hr * 0.45f, -0.05f, body);
-                        CylZ(I, 0.13f, 0.32f, 0, hy - 0.05f, 0.32f, Mats.Glow(GameData.Hex(0xd8ff7a), 1, true, 3.5f));
-                        Ring(I, 0.15f, 0.04f, new Vector3(0, hy - 0.05f, 0.47f), body, 12).localRotation = Quaternion.Euler(90, 0, 0);
-                        foreach (int s in new[] { -1, 1 }) Sph(I, 0.06f, 0.16f * s, hy + 0.1f, 0.26f, eye);
+                        LatheY(I, "pelvis", Vector3.zero, 1, 1, body, 0.5f, 0.0f, 0.52f, 0.26f, 0.66f, 0.3f, 0.76f, 0.2f, 0.8f, 0.0f);
+                        LatheY(I, "sac", new Vector3(0, 0, -0.06f), 1, 0.9f, acid, 0.7f, 0.0f, 0.74f, 0.3f, 0.95f, 0.46f, 1.2f, 0.44f, 1.38f, 0.28f, 1.45f, 0.0f);   // 酸液囊（半透明发光）
+                        Sph(I, 0.22f, 0, 1.02f, -0.06f, glowM);
+                        for (int k = 0; k < 3; k++) LatheY(I, "rib", new Vector3(0, 0, -0.06f), 1, 0.9f, body, 0.82f + k * 0.2f, 0.4f + (k == 1 ? 0.07f : 0), 0.85f + k * 0.2f, 0.48f + (k == 1 ? 0.07f : 0), 0.88f + k * 0.2f, 0.4f + (k == 1 ? 0.07f : 0));
+                        var n0 = new Vector3(0, 1.4f, -0.05f); var n1 = new Vector3(0, 1.62f, 0.02f); var n2 = new Vector3(0, hy, 0.1f);
+                        TubeObj(I, n0, n1, 0.13f, 0.11f, skin); TubeObj(I, n1, n2, 0.11f, 0.12f, skin);
+                        foreach (int s in new[] { -1, 1 }) { CylZ(I, 0.06f, 0.45f, 0.3f * s, 1.15f, -0.45f, body); Sph(I, 0.05f, 0.3f * s, 1.15f, -0.68f, glowM); }
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0, skin, true)));
+                        LatheZ(I, "headShell", new Vector3(0, hy, 0.04f), 1.05f, 0.9f, body, -0.26f, 0.0f, -0.2f, hr * 0.9f, 0.0f, hr * 1.02f, 0.14f, hr * 0.8f, 0.2f, 0.0f);
+                        LatheZ(I, "nozzle", new Vector3(0, hy - 0.05f, 0.18f), 1, 1, body, 0.0f, 0.12f, 0.14f, 0.09f, 0.24f, 0.11f, 0.27f, 0.08f);
+                        CylZ(I, 0.075f, 0.06f, 0, hy - 0.05f, 0.44f, Mats.Glow(GameData.Hex(0xd8ff7a), 1, true, 3.5f));
+                        foreach (int s in new[] { -1, 1 }) { Sph(I, 0.05f, 0.13f * s, hy + 0.1f, 0.22f, eye); Sph(I, 0.03f, 0.2f * s, hy + 0.04f, 0.2f, eye); }
                         break;
                     }
                 case "bomber":
                     {
-                        v.core = Sph(I, 0.5f, 0, 0.5f, 0, skin, true);
-                        var inn = Sph(v.core, 0.36f, 0, 0, 0, glowM); _ = inn;
-                        for (int k = 0; k < 3; k++)
+                        // 自爆虫：发光核心被三道转环和一层分瓣甲壳包住，甲壳之间漏光；四条细长的弓形腿踮着跑
+                        v.core = Sph(I, 0.5f, 0, 0.5f, 0, skin, true); v.core.GetComponent<Renderer>().enabled = false;
+                        Sph(v.core, 0.36f, 0, 0, 0, glowM);
+                        for (int k = 0; k < 6; k++)
                         {
-                            var rg = Ring(I, 0.54f, 0.05f, new Vector3(0, 0.5f, 0), body, 18);
-                            rg.localRotation = Quaternion.Euler(k * 60, k * 40, 90);
+                            var pet = new GameObject("petal").transform; pet.SetParent(I, false); pet.localPosition = new Vector3(0, 0.5f, 0); pet.localRotation = Quaternion.Euler(0, k * 60, 0);
+                            var sh = LatheY(pet, "shell", Vector3.zero, 0.42f, 1, skin, -0.5f, 0.0f, -0.4f, 0.32f, 0.0f, 0.5f, 0.38f, 0.34f, 0.5f, 0.0f);   // 一瓣甲壳（窄的车削体），六瓣围成一圈，缝里漏光
+                            sh.localPosition = new Vector3(0, 0, 0.06f);
+                        }
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var rg = Ring(I, 0.58f, 0.04f, new Vector3(0, 0.5f, 0), body, 18);
+                            rg.localRotation = Quaternion.Euler(k * 70, k * 40, 90);
                             v.spin.Add(rg);
                         }
-                        for (int k = 0; k < 8; k++)
+                        for (int k = 0; k < 6; k++)
                         {
-                            var dir = Quaternion.Euler(k < 4 ? 30 : -30, k * 90 + (k < 4 ? 0 : 45), 0) * Vector3.forward;
-                            var sp = Spike(I, 0.07f, 0.4f, new Vector3(0, 0.5f, 0) + dir * 0.55f, Vector3.zero, bone);
+                            var dir = Quaternion.Euler(k % 2 == 0 ? 25 : -20, k * 60 + 30, 0) * Vector3.forward;
+                            var sp = Spike(I, 0.06f, 0.3f, new Vector3(0, 0.5f, 0) + dir * 0.55f, Vector3.zero, bone);
                             sp.localRotation = Quaternion.FromToRotation(Vector3.up, dir);
                         }
-                        v.head = H(Sph(I, hr, 0, hy, 0.25f, body, true));
-                        Sph(I, 0.09f, 0, hy + 0.05f, 0.5f, eye);
-                        Box(I, 0.4f, 0.06f, 0.06f, 0, hy - 0.12f, 0.45f, glowM);
-                        foreach (var p in new[] { new Vector2(0.38f, 0.3f), new Vector2(-0.38f, 0.3f), new Vector2(0.38f, -0.3f), new Vector2(-0.38f, -0.3f) })
-                            v.legs.Add(Pivot(I, new Vector3(p.x, 0.32f, p.y), t => Box(t, 0.07f, 0.36f, 0.07f, 0, -0.16f, 0, body)));
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0.25f, body, true)));
+                        LatheZ(I, "fuse", new Vector3(0, hy, 0.3f), 1, 1, body, -0.15f, 0.0f, -0.1f, hr * 0.9f, 0.08f, hr, 0.16f, hr * 0.6f, 0.2f, 0.0f);
+                        Sph(I, 0.08f, 0, hy + 0.04f, 0.5f, eye);
+                        LatheZ(I, "wick", new Vector3(0, hy + 0.2f, 0.1f), 1, 1, glowM, 0.0f, 0.03f, 0.1f, 0.02f, 0.12f, 0.0f).localRotation = Quaternion.Euler(-60, 0, 0);
+                        foreach (var p in new[] { new Vector2(0.36f, 0.28f), new Vector2(-0.36f, 0.28f), new Vector2(0.36f, -0.28f), new Vector2(-0.36f, -0.28f) })
+                        {
+                            var pp = p;
+                            v.legs.Add(Pivot(I, new Vector3(pp.x * 0.8f, 0.42f, pp.y * 0.8f), t =>
+                            {
+                                var o = new Vector3(pp.x, 0, pp.y).normalized; var knee = o * 0.26f + new Vector3(0, 0.12f, 0); var foot = o * 0.34f + new Vector3(0, -0.42f, 0);
+                                TubeObj(t, Vector3.zero, knee, 0.04f, 0.032f, body); TubeObj(t, knee, foot, 0.03f, 0.012f, bone);
+                            }));
+                        }
                         break;
                     }
                 case "drone":
                     {
-                        { var b = Box(I, 0.8f, 0.3f, 0.8f, 0, 0, 0, body, true); b.localRotation = Quaternion.Euler(0, 45, 0); }
-                        var dome = Sph(I, 0.34f, 0, 0.14f, -0.05f, skin); dome.localScale = new Vector3(0.68f, 0.36f, 0.68f);
-                        v.head = H(Sph(I, hr, 0, hy - 0.25f, 0.25f, skin, true));
-                        CylZ(I, 0.13f, 0.08f, 0, hy - 0.25f, 0.53f, body);
-                        Sph(I, 0.1f, 0, hy - 0.25f, 0.57f, eye);
-                        CylZ(I, 0.05f, 0.4f, 0, -0.22f, 0.22f, body);
-                        Sph(I, 0.06f, 0, -0.22f, 0.43f, glowM);
+                        // 蜂刺无人机：车削的扁圆机身 + 下垂的复眼炮塔 + 四根弯臂，每个旋翼带护圈
+                        { var b = Box(I, 0.8f, 0.3f, 0.8f, 0, 0, 0, body, true); b.localRotation = Quaternion.Euler(0, 45, 0); b.GetComponent<Renderer>().enabled = false; }
+                        LatheY(I, "hull", Vector3.zero, 1, 1, body, -0.16f, 0.0f, -0.14f, 0.26f, -0.04f, 0.42f, 0.06f, 0.4f, 0.14f, 0.24f, 0.2f, 0.0f);
+                        LatheY(I, "band", Vector3.zero, 1, 1, glowM, -0.03f, 0.425f, -0.01f, 0.435f, 0.01f, 0.435f, 0.03f, 0.425f);
+                        LatheY(I, "dome", new Vector3(0, 0.12f, -0.04f), 1, 1, skin, 0.0f, 0.22f, 0.08f, 0.18f, 0.14f, 0.08f, 0.15f, 0.0f);
+                        v.head = H(Hid(Sph(I, hr, 0, hy - 0.25f, 0.25f, skin, true)));
+                        LatheZ(I, "turret", new Vector3(0, hy - 0.25f, 0.25f), 1, 1, skin, -0.16f, 0.0f, -0.1f, hr * 0.95f, 0.06f, hr, 0.14f, hr * 0.7f, 0.18f, 0.0f);
+                        Sph(I, 0.09f, 0, hy - 0.25f, 0.42f, eye);
+                        foreach (int s in new[] { -1, 1 }) { Sph(I, 0.04f, 0.1f * s, hy - 0.19f, 0.38f, eye); CylZ(I, 0.03f, 0.3f, 0.12f * s, hy - 0.33f, 0.4f, body); }
                         foreach (var p in new[] { new Vector2(0.62f, 0.62f), new Vector2(-0.62f, 0.62f), new Vector2(0.62f, -0.62f), new Vector2(-0.62f, -0.62f) })
                         {
-                            var arm = Box(I, 0.08f, 0.06f, 0.6f, p.x * 0.5f, 0.06f, p.y * 0.5f, body);
-                            arm.localRotation = Quaternion.LookRotation(new Vector3(p.x, 0, p.y));
-                            Ring(I, 0.3f, 0.04f, new Vector3(p.x, 0.1f, p.y), skin, 14);
-                            Cyl(I, 0.06f, 0.12f, p.x, 0.1f, p.y, body);
-                            var rot = new GameObject("rotor").transform; rot.SetParent(I, false); rot.localPosition = new Vector3(p.x, 0.13f, p.y);
-                            Box(rot, 0.5f, 0.015f, 0.07f, 0, 0, 0, Mats.Glow(col, 0.5f));
+                            var o = new Vector3(p.x, 0, p.y);
+                            TubeObj(I, o * 0.5f + new Vector3(0, 0.0f, 0), o * 0.82f + new Vector3(0, 0.1f, 0), 0.05f, 0.035f, body);
+                            TubeObj(I, o * 0.82f + new Vector3(0, 0.1f, 0), o + new Vector3(0, 0.08f, 0), 0.035f, 0.04f, body);
+                            Ring(I, 0.3f, 0.035f, new Vector3(p.x, 0.1f, p.y), skin, 18);
+                            LatheY(I, "motor", new Vector3(p.x, 0.04f, p.y), 1, 1, body, 0.0f, 0.06f, 0.08f, 0.07f, 0.12f, 0.04f);
+                            var rot = new GameObject("rotor").transform; rot.SetParent(I, false); rot.localPosition = new Vector3(p.x, 0.14f, p.y);
+                            Box(rot, 0.5f, 0.012f, 0.06f, 0, 0, 0, Mats.Glow(col, 0.5f));
                             v.rotors.Add(rot);
                         }
                         break;
                     }
                 case "brute":
                     {
-                        Box(I, 1.7f, 1.6f, 1.1f, 0, 1.5f, 0, body, true);
-                        Box(I, 1.5f, 0.9f, 0.18f, 0, 1.75f, 0.58f, skin);
-                        Sph(I, 0.22f, 0, 1.55f, 0.66f, glowM);
-                        Ring(I, 0.28f, 0.05f, new Vector3(0, 1.55f, 0.66f), body, 14).localRotation = Quaternion.Euler(90, 0, 0);
-                        Box(I, 1.3f, 0.35f, 0.9f, 0, 2.38f, -0.05f, skin);
-                        Box(I, 1.2f, 0.5f, 0.9f, 0, 0.82f, 0, body);
+                        // 重装蛮兵：驼背的猩猩式体型——肩宽胸厚、头埋在肩甲里、前臂比上臂粗，背上两根排气管
+                        Hid(Box(I, 1.7f, 1.6f, 1.1f, 0, 1.5f, 0, body, true));
+                        LatheY(I, "torso", new Vector3(0, 0, 0.02f), 1.05f, 0.7f, body, 0.85f, 0.0f, 0.9f, 0.46f, 1.2f, 0.6f, 1.7f, 0.82f, 2.12f, 0.86f, 2.4f, 0.6f, 2.5f, 0.0f);
+                        for (int k = 0; k < 3; k++) LatheY(I, "belly", Vector3.zero, 1.05f, 0.72f, skin, 1.0f + k * 0.2f, 0.5f + k * 0.07f, 1.04f + k * 0.2f, 0.53f + k * 0.07f, 1.12f + k * 0.2f, 0.53f + k * 0.07f, 1.16f + k * 0.2f, 0.5f + k * 0.07f);
+                        PlateObj(I, 1.25f, 0.75f, 0.14f, 0.2f, new Vector3(0, 1.82f, 0.56f), new Vector3(-14, 0, 0), skin);   // 胸甲
+                        Sph(I, 0.2f, 0, 1.62f, 0.66f, glowM);
+                        Ring(I, 0.26f, 0.05f, new Vector3(0, 1.62f, 0.67f), body, 14).localRotation = Quaternion.Euler(90, 0, 0);
                         foreach (int s in new[] { -1, 1 })
                         {
-                            Box(I, 0.7f, 1.0f, 0.7f, 0.45f * s, 0.5f, 0, body, true);
-                            Box(I, 0.5f, 0.35f, 0.2f, 0.45f * s, 0.55f, 0.38f, skin);
+                            LatheY(I, "hump", new Vector3(0.62f * s, 2.15f, -0.1f), 1.1f, 1.0f, skin, -0.2f, 0.42f, 0.05f, 0.44f, 0.2f, 0.32f, 0.3f, 0.0f);   // 肩峰
+                            Hid(Box(I, 0.7f, 1.0f, 0.7f, 0.45f * s, 0.5f, 0, body, true));
+                            TubeObj(I, new Vector3(0.42f * s, 0.95f, 0), new Vector3(0.48f * s, 0.18f, 0.04f), 0.3f, 0.22f, body);
+                            PlateObj(I, 0.42f, 0.36f, 0.08f, 0.1f, new Vector3(0.46f * s, 0.55f, 0.27f), new Vector3(6, 0, 0), skin);   // 护膝
                             Box(I, 0.8f, 0.2f, 0.9f, 0.45f * s, 0.08f, 0.1f, dark);
-                            CylZ(I, 0.13f, 0.6f, 0.45f * s, 2.0f, -0.65f, dark).localRotation = Quaternion.Euler(60, 0, 0);
-                            Sph(I, 0.08f, 0.45f * s, 2.27f, -0.82f, glowM);
+                            CylZ(I, 0.13f, 0.6f, 0.45f * s, 2.05f, -0.62f, dark).localRotation = Quaternion.Euler(60, 0, 0);
+                            Sph(I, 0.08f, 0.45f * s, 2.32f, -0.79f, glowM);
                         }
-                        v.armL = Pivot(I, new Vector3(1.15f, 2.1f, 0), t =>
+                        System.Action<Transform, int> BruteArm = (t, s) =>
                         {
-                            Box(t, 0.55f, 1.5f, 0.55f, 0, -0.7f, 0, skin, true);
-                            Box(t, 0.85f, 0.45f, 0.8f, 0.05f, 0.1f, 0, body).localRotation = Quaternion.Euler(0, 0, -12);
-                            Box(t, 0.7f, 0.5f, 0.7f, 0, -1.5f, 0.05f, body);
-                            Box(t, 0.6f, 0.08f, 0.6f, 0, -1.24f, 0.05f, glowM);
-                        });
-                        v.armR = Pivot(I, new Vector3(-1.15f, 2.1f, 0), t =>
+                            Hid(Box(t, 0.55f, 1.5f, 0.55f, 0, -0.7f, 0, skin, true));
+                            LatheY(t, "shoulder", new Vector3(0.05f * s, 0.05f, 0), 1.0f, 1.0f, body, -0.2f, 0.4f, 0.05f, 0.42f, 0.22f, 0.28f, 0.3f, 0.0f);
+                            TubeObj(t, new Vector3(0, -0.1f, 0), new Vector3(0, -0.78f, 0.05f), 0.25f, 0.21f, skin);    // 上臂
+                            Sph(t, 0.24f, 0, -0.8f, 0.05f, body);                                                    // 肘
+                            TubeObj(t, new Vector3(0, -0.82f, 0.06f), new Vector3(0, -1.38f, 0.1f), 0.24f, 0.32f, body);   // 前臂（越往下越粗）
+                            LatheY(t, "fist", new Vector3(0, -1.55f, 0.1f), 1.0f, 1.0f, skin, -0.2f, 0.0f, -0.18f, 0.3f, 0.05f, 0.34f, 0.18f, 0.28f, 0.22f, 0.0f);
+                            Box(t, 0.6f, 0.08f, 0.6f, 0, -1.3f, 0.06f, glowM);
+                            for (int k = 0; k < 3; k++) Sph(t, 0.07f, (k - 1) * 0.16f, -1.66f, 0.38f, bone);   // 指节钉
+                        };
+                        v.armL = Pivot(I, new Vector3(1.12f, 2.05f, 0), t => BruteArm(t, 1));
+                        v.armR = Pivot(I, new Vector3(-1.12f, 2.05f, 0), t => BruteArm(t, -1));
+                        v.head = H(Hid(Box(I, hr * 1.6f, hr * 1.6f, hr * 1.6f, 0, hy, 0.1f, body, true)));
+                        LatheY(I, "head", new Vector3(0, hy - 0.05f, 0.18f), 1.1f, 1.0f, body, -0.22f, 0.0f, -0.2f, hr * 0.78f, 0.02f, hr * 0.84f, 0.15f, hr * 0.6f, 0.22f, 0.0f);
+                        Box(I, 0.5f, 0.08f, 0.1f, 0, hy + 0.03f, 0.52f, eye);
+                        LatheY(I, "brow", new Vector3(0, hy + 0.12f, 0.2f), 1.25f, 1.0f, skin, -0.04f, hr * 0.86f, 0.04f, hr * 0.86f, 0.08f, hr * 0.5f, 0.1f, 0.0f);
+                        foreach (int s in new[] { -1, 1 }) Spike(I, 0.09f, 0.5f, new Vector3(0.32f * s, hy + 0.32f, 0.05f), new Vector3(-20, 0, -35 * s), bone);
+                        break;
+                    }
+                case "phaser":
+                    {
+                        // 相位潜行者：细长的反关节双足，躯干前倾，两臂是长镰刀；头像一弯月牙，身上有一道道"相位裂缝"
+                        Hid(Box(I, 0.6f, 1.1f, 0.5f, 0, 1.15f, 0, body, true));
+                        LatheY(I, "torso", new Vector3(0, 0, 0.05f), 1.3f, 0.7f, body, 0.98f, 0.0f, 1.02f, 0.11f, 1.18f, 0.12f, 1.42f, 0.24f, 1.58f, 0.27f, 1.66f, 0.12f, 1.68f, 0.0f);   // 细腰宽胸
+                        LatheY(I, "pelvis", Vector3.zero, 1.25f, 0.8f, skin, 0.86f, 0.0f, 0.9f, 0.15f, 1.0f, 0.18f, 1.08f, 0.14f, 1.1f, 0.0f);
+                        for (int k = 0; k < 3; k++) PlateObj(I, 0.36f - k * 0.05f, 0.08f, 0.02f, 0.03f, new Vector3(0, 1.48f - k * 0.16f, 0.2f - k * 0.02f), new Vector3(10, 0, 0), skin);
+                        foreach (int s in new[] { -1, 1 }) Box(I, 0.015f, 0.5f, 0.02f, 0.12f * s, 1.3f, 0.22f, glowM).localRotation = Quaternion.Euler(10, 0, 8 * s);
+                        foreach (int s in new[] { -1, 1 })
+                            v.legs.Add(Pivot(I, new Vector3(0.14f * s, 0.98f, 0), t =>
+                            {
+                                var knee = new Vector3(0.03f * s, -0.4f, 0.22f); var ankle = new Vector3(0.04f * s, -0.72f, -0.12f); var toe = new Vector3(0.04f * s, -0.96f, 0.06f);
+                                TubeObj(t, Vector3.zero, knee, 0.075f, 0.055f, body); TubeObj(t, knee, ankle, 0.05f, 0.035f, skin); TubeObj(t, ankle, toe, 0.035f, 0.02f, bone);
+                                Sph(t, 0.05f, knee.x, knee.y, knee.z, skin);
+                            }));
+                        System.Action<Transform, int> Scythe = (t, s) =>
                         {
-                            Box(t, 0.55f, 1.5f, 0.55f, 0, -0.7f, 0, skin, true);
-                            Box(t, 0.85f, 0.45f, 0.8f, -0.05f, 0.1f, 0, body).localRotation = Quaternion.Euler(0, 0, 12);
-                            Box(t, 0.7f, 0.5f, 0.7f, 0, -1.5f, 0.05f, body);
-                            Box(t, 0.6f, 0.08f, 0.6f, 0, -1.24f, 0.05f, glowM);
-                        });
-                        v.head = H(Box(I, hr * 1.6f, hr * 1.6f, hr * 1.6f, 0, hy, 0.1f, body, true));
-                        Box(I, 0.55f, 0.09f, 0.1f, 0, hy + 0.05f, 0.48f, eye);
-                        Box(I, hr * 1.8f, 0.14f, hr * 1.8f, 0, hy + hr * 0.85f, 0.08f, skin);
-                        foreach (int s in new[] { -1, 1 }) Spike(I, 0.09f, 0.5f, new Vector3(0.32f * s, hy + 0.4f, 0.1f), new Vector3(-20, 0, -35 * s), bone);
+                            var el = new Vector3(0.06f * s, -0.36f, 0.12f); var wr = new Vector3(0.04f * s, -0.62f, 0.32f);
+                            TubeObj(t, Vector3.zero, el, 0.06f, 0.045f, body); TubeObj(t, el, wr, 0.045f, 0.035f, skin);
+                            var bl = new KM.B(1);
+                            KM.Slab(bl, 0, new[] { new Vector2(0, 0), new Vector2(0.18f, 0.06f), new Vector2(0.5f, 0.02f), new Vector2(0.78f, -0.12f), new Vector2(0.5f, -0.04f), new Vector2(0.16f, -0.05f) }, 0.018f, 0.006f, Vector3.zero, Quaternion.identity);
+                            var o = KM.Obj(t, "scythe", bl, new[] { glowM }); o.localPosition = wr; o.localRotation = Quaternion.Euler(-70, 0, 0);
+                        };
+                        v.armL = Pivot(I, new Vector3(0.3f, 1.56f, 0.06f), t => Scythe(t, 1));
+                        v.armR = Pivot(I, new Vector3(-0.3f, 1.56f, 0.06f), t => Scythe(t, -1));
+                        foreach (int s in new[] { -1, 1 }) LatheY(I, "shoulder", new Vector3(0.3f * s, 1.58f, 0.06f), 1, 1, skin, -0.07f, 0.09f, 0.03f, 0.1f, 0.09f, 0.0f);
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0.1f, skin, true)));
+                        var hd = new KM.B(1);
+                        KM.Slab(hd, 0, new[] { new Vector2(-0.16f, 0.12f), new Vector2(0.06f, 0.16f), new Vector2(0.22f, 0.02f), new Vector2(0.14f, -0.1f), new Vector2(-0.04f, -0.06f), new Vector2(0.06f, 0.04f) }, 0.16f, 0.04f, Vector3.zero, Quaternion.identity);
+                        var ho = KM.Obj(I, "crescent", hd, new[] { body }); ho.localPosition = new Vector3(0, hy, 0.06f); ho.localScale = Vector3.one * 1.6f;
+                        Box(I, 0.14f, 0.025f, 0.02f, 0, hy + 0.02f, 0.27f, eye);
+                        break;
+                    }
+                case "warden":
+                    {
+                        // 愈合图腾：悬浮的分节图腾柱，两圈转环，顶上一颗发光晶体；底下没有腿，靠一圈光盘浮着
+                        Hid(Cyl(I, 0.45f, 1.8f, 0, 1.0f, 0, body, true));
+                        LatheY(I, "disc", Vector3.zero, 1, 1, glowM, 0.18f, 0.0f, 0.2f, 0.5f, 0.24f, 0.5f, 0.26f, 0.0f);
+                        float[] seg = { 0.45f, 0.8f, 1.12f, 1.42f };
+                        for (int k = 0; k < seg.Length; k++)
+                        {
+                            float r0 = 0.3f - k * 0.04f;
+                            LatheY(I, "seg", Vector3.zero, 1, 1, k % 2 == 0 ? body : skin, seg[k] - 0.14f, r0 * 0.8f, seg[k] - 0.1f, r0, seg[k] + 0.1f, r0, seg[k] + 0.14f, r0 * 0.8f);
+                            if (k > 0) LatheY(I, "gap", Vector3.zero, 1, 1, glowM, seg[k] - 0.2f, r0 * 0.6f, seg[k] - 0.14f, r0 * 0.6f);
+                        }
+                        foreach (int s in new[] { -1, 1 })
+                        {
+                            var arm = PlateObj(I, 0.06f, 0.5f, 0.05f, 0.02f, new Vector3(0.34f * s, 1.25f, 0), new Vector3(0, 0, 25 * s), skin);
+                            Sph(I, 0.06f, 0.46f * s, 1.48f, 0, glowM);
+                        }
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var rg = Ring(I, 0.55f + k * 0.15f, 0.03f, new Vector3(0, 1.0f + k * 0.5f, 0), Mats.Glow(col, 0.8f), 24);
+                            rg.localRotation = Quaternion.Euler(70 + k * 30, 0, 0); v.spin.Add(rg);
+                        }
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0, glowM, true)));
+                        var cr = Crystal(I, 0.17f, 0.5f, Mats.Glow(Color.Lerp(col, Color.white, 0.4f), 1, true, 2.5f)); cr.localPosition = new Vector3(0, hy, 0);
+                        v.core = cr;
+                        break;
+                    }
+                case "splitter":
+                    {
+                        // 分裂囊虫：背着一个鼓胀的半透明育囊，里面看得见三只蜷着的幼虫；打爆后它们会爬出来
+                        Hid(Sph(I, 0.6f, 0, 0.8f, -0.1f, skin, true));
+                        LatheZ(I, "body", new Vector3(0, 0.55f, 0.1f), 1.2f, 0.7f, body, -0.45f, 0.0f, -0.4f, 0.24f, -0.1f, 0.34f, 0.25f, 0.3f, 0.45f, 0.18f, 0.52f, 0.0f);
+                        var sacM = Mats.Glow(Color.Lerp(col, GameData.Hex(0xffe0a0), 0.3f), 0.42f);
+                        LatheY(I, "sac", new Vector3(0, 0, -0.12f), 1.0f, 1.1f, sacM, 0.55f, 0.0f, 0.6f, 0.4f, 0.85f, 0.58f, 1.1f, 0.55f, 1.3f, 0.36f, 1.4f, 0.0f);
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float a = k * 2.1f;
+                            var emb = LatheZ(I, "larva", new Vector3(Mathf.Cos(a) * 0.22f, 0.95f + (k - 1) * 0.08f, -0.12f + Mathf.Sin(a) * 0.22f), 1, 0.8f, Mats.Glow(col, 1, true, 1.6f), -0.13f, 0.0f, -0.08f, 0.08f, 0.06f, 0.09f, 0.13f, 0.0f);
+                            emb.localRotation = Quaternion.Euler(20 * k, 50 + k * 110, 30);
+                        }
+                        for (int k = 0; k < 4; k++) LatheY(I, "vein", new Vector3(0, 0, -0.12f), 1.0f, 1.1f, body, 0.62f + k * 0.2f, 0.44f + Mathf.Sin(k * 1.1f) * 0.1f + (k == 1 || k == 2 ? 0.12f : 0), 0.64f + k * 0.2f, 0.47f + Mathf.Sin(k * 1.1f) * 0.1f + (k == 1 || k == 2 ? 0.12f : 0), 0.66f + k * 0.2f, 0.44f + Mathf.Sin(k * 1.1f) * 0.1f + (k == 1 || k == 2 ? 0.12f : 0));
+                        v.head = H(Hid(Sph(I, hr, 0, hy, 0.6f, skin, true)));
+                        LatheZ(I, "head", new Vector3(0, hy - 0.05f, 0.55f), 1.2f, 0.85f, skin, -0.12f, 0.0f, -0.06f, hr * 0.9f, 0.1f, hr, 0.22f, hr * 0.6f, 0.26f, 0.0f);
+                        foreach (int s in new[] { -1, 1 }) { Sph(I, 0.05f, 0.12f * s, hy + 0.04f, 0.78f, eye); Spike(I, 0.04f, 0.22f, new Vector3(0.1f * s, hy - 0.16f, 0.78f), new Vector3(75, -s * 20, 0), bone); }
+                        for (int k = 0; k < 2; k++)
+                            foreach (int s in new[] { -1, 1 })
+                            {
+                                float z = 0.3f - k * 0.45f;
+                                v.legs.Add(Pivot(I, new Vector3(0.3f * s, 0.5f, z), t =>
+                                {
+                                    var knee = new Vector3(0.3f * s, 0.12f, 0); var foot = new Vector3(0.45f * s, -0.48f, 0);
+                                    TubeObj(t, Vector3.zero, knee, 0.075f, 0.06f, body); TubeObj(t, knee, foot, 0.058f, 0.025f, skin);
+                                }));
+                            }
                         break;
                     }
                 case "colossus":

@@ -27,6 +27,8 @@ namespace RiftSquad
                 case 7: return GameData.Hex(0xd36aff);
                 case 8: return GameData.Hex(0x6ae0ff);
                 case 9: return GameData.Hex(0x9a8aff);
+                case 11: return GameData.Hex(0x4affd2);
+                case 12: return GameData.Hex(0xff5ad8);
                 default: return GameData.Hex(0xff7a1a);
             }
         }
@@ -426,6 +428,30 @@ namespace RiftSquad
                         rig.gripR = new Vector3(0, -0.09f, -0.12f); rig.gripL = new Vector3(0, -0.035f, 0.3f); gripAng = 15; rig.hipAdj = new Vector3(-0.01f, 0.02f, -0.04f);
                         mz = 0.82f; break;
                     }
+            }
+            // 光学瞄具：开镜时隐藏枪模、画干净的镜内画面，这里只是第三人称 / 腰射时看到的外形
+            if (w.optic == 2)
+            {
+                float y = rig.sightY + 0.04f;
+                Box(G, 0.026f, 0.034f, 0.05f, 0, rig.sightY + 0.012f, 0.02f, dark); Box(G, 0.026f, 0.034f, 0.05f, 0, rig.sightY + 0.012f, 0.14f, dark);
+                CylZ(G, 0.024f, 0.2f, 0, y, 0.08f, dark, 16);
+                CylZ(G, 0.031f, 0.05f, 0, y, 0.2f, dark, 16); CylZ(G, 0.028f, 0.04f, 0, y, -0.04f, dark, 16);
+                CylZ(G, 0.0255f, 0.012f, 0, y, 0.13f, paint, 16);
+                Box(G, 0.012f, 0.016f, 0.02f, 0, y + 0.028f, 0.08f, mid); Box(G, 0.016f, 0.012f, 0.02f, 0.028f, y, 0.08f, mid);
+                Mesh(G, MeshGen.Quad(), new Vector3(0, y, 0.226f), lens).localScale = new Vector3(0.05f, 0.05f, 1);
+                var back = Mesh(G, MeshGen.Quad(), new Vector3(0, y, -0.062f), lens); back.localScale = new Vector3(0.046f, 0.046f, 1); back.localRotation = Quaternion.Euler(0, 180, 0);
+                rig.sightY = y;
+            }
+            else if (w.optic == 1)
+            {
+                float y0 = rig.sightY + 0.006f;
+                Box(G, 0.04f, 0.012f, 0.07f, 0, y0, 0.04f, dark);
+                Box(G, 0.006f, 0.05f, 0.05f, 0.022f, y0 + 0.03f, 0.05f, dark); Box(G, 0.006f, 0.05f, 0.05f, -0.022f, y0 + 0.03f, 0.05f, dark);
+                Box(G, 0.05f, 0.008f, 0.05f, 0, y0 + 0.058f, 0.05f, dark);
+                Box(G, 0.05f, 0.003f, 0.04f, 0, y0 + 0.06f, 0.05f, glow);
+                Mesh(G, MeshGen.Quad(), new Vector3(0, y0 + 0.03f, 0.074f), lens).localScale = new Vector3(0.038f, 0.044f, 1);
+                Sph(G, 0.0025f, 0, y0 + 0.03f, 0.07f, red);
+                rig.sightY = y0 + 0.03f;
             }
             if (hands)
             {

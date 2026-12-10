@@ -75,6 +75,7 @@ namespace RiftSquad
             SetupScene();
             InitUI();
             CheckAutoShot();
+            StartCoroutine(CheckUpdate());
         }
 
         void SetupScene()
@@ -267,7 +268,7 @@ namespace RiftSquad
             if (mapRoot != null) Destroy(mapRoot);
             mapSeed = seed;
             map = seed >= 900000 && seed < 900100 ? GameData.GenPvpMap(seed - 900000) : GameData.GenMap(seed, floor);
-            var mood = World.MoodFor(map.act);
+            var mood = map.pvp >= 0 ? WorldPvp.MoodFor(map.pvp) : World.MoodFor(map.act);
             World.ApplyMood(mood, cam, sun, seed);
             mapRoot = World.Build(map, mood);
             Decals.Clear();
@@ -302,11 +303,12 @@ namespace RiftSquad
             if (myi < 0 && recoilDebt > 0) recoilDebt = Mathf.Max(0, recoilDebt + myi * k * 0.0174533f * 2.2f);
             if (Binds.Down(Act.Fire) || autoFire) { triggerPulled = true; triggerT = Time.time; }
             mouseDown = Binds.Held(Act.Fire) || autoFire;
-            ads = GunSlot && (Binds.Held(Act.Aim) || autoAds) && (!Pvp || CurWeapon == null || CurWeapon.style != WStyle.Burst || true);
+            ads = GunSlot && (Binds.Held(Act.Aim) || autoAds) && (!Pvp || (CurWeapon != null && CurWeapon.optic > 0));   // PVP：只有带镜的枪能开镜，其余靠准星
             if (Binds.Down(Act.Jump)) TryJump();
             if (Binds.Down(Act.Reload)) StartReload();
             if (Binds.Down(Act.Skill)) UseSkill();
             if (Pvp && Binds.Down(Act.Skill2)) PvpUseUtil(1);
+            if (Pvp) PvpUtilInput();
             if (!Pvp && Binds.Down(Act.Dash)) TryDash();
             HandleSlotInput();
         }
@@ -400,7 +402,7 @@ namespace RiftSquad
         }
         public float EffectiveRate(CharDef c, bool inf)
         {
-            if (Pvp) return CurGun.rate * (me.st2 > 0 ? 1.15f : 1);
+            if (Pvp) return CurGun.rate * (me.st2 > 0 ? 1.15f : 1) * (ads && CurWeapon != null ? CurWeapon.adsRate : 1);
             return c.gun.rate * Mathf.Max(0.2f, myStats.rateMul) * (inf ? 2 : 1) * (killRateT > 0 ? 1 + myStats.killRate : 1) * (1 + myStats.rateRamp * rampN) * (me.c == C.Sniper && me.ch > 0 ? 1 + myStats.snPhantomRate : 1);
         }
         // 射击冷却：在剩余（可能为负）的冷却上累加一个间隔；负值最多保留一个间隔，避免停顿后连发
@@ -624,13 +626,17 @@ namespace RiftSquad
             float speed = c.speed * s.speedMul * MoveMulSlot;
             if (Pvp) speed = PvpMoveSpeed();
             if (AssaultSkillOn) speed *= 1.2f;
-            if (ads) speed *= 0.65f;
-            speed *= Mathf.Lerp(1, 0.55f, crouchK);
+            if (ads && !Pvp) speed *= 0.65f;
+            speed *= Mathf.Lerp(1, Pvp ? 0.34f : 0.55f, crouchK);
             if (me.dn) speed = 1.3f;
             var dir = (locked && !frozen) ? MoveDir() : Vector3.zero;
-            float acc = onGround ? 14 : 5;
-            vel.x = Mathf.Lerp(vel.x, dir.x * speed, Mathf.Clamp01(acc * dt));
-            vel.z = Mathf.Lerp(vel.z, dir.z * speed, Mathf.Clamp01(acc * dt));
+            if (Pvp) PvpAccelerate(dir, speed, dt);
+            else
+            {
+                float acc = onGround ? 14 : 5;
+                vel.x = Mathf.Lerp(vel.x, dir.x * speed, Mathf.Clamp01(acc * dt));
+                vel.z = Mathf.Lerp(vel.z, dir.z * speed, Mathf.Clamp01(acc * dt));
+            }
             float mx = vel.x, mz = vel.z;
             if (dashT > 0) { dashT -= dt; mx = dashDir.x * 26; mz = dashDir.z * 26; }
             if (chargeT > 0) { chargeT -= dt; mx = dashDir.x * 34; mz = dashDir.z * 34; }
@@ -692,7 +698,8 @@ namespace RiftSquad
 
         void UpdateCamera(float dt)
         {
-            bool sniperScope = ads && Alive && (Pvp ? CurGun != null && CurGun.zoom > 2 : cid == C.Sniper);
+            bool sniperScope = ads && Alive && (Pvp ? CurWeapon != null && CurWeapon.optic == 3 : cid == C.Sniper);
+            opticOn = Pvp && ads && Alive && CurWeapon != null && (CurWeapon.optic == 1 || CurWeapon.optic == 2) && adsBlend > 0.82f ? CurWeapon.optic : 0;
             // 后坐回正：停火一小段时间后把枪口慢慢拉回原位
             if (Time.time - lastFireT > 0.09f && recoilDebt > 0)
             {
@@ -704,7 +711,8 @@ namespace RiftSquad
             float targetFov = fov / (ads && Alive ? ZoomFactor : 1) + fovKick + (dashT > 0 ? 6 : 0);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, Mathf.Clamp01(dt * 18));
             scopeOn = sniperScope && cam.fieldOfView < fov / 2;
-            if (viewModel != null) viewModel.gameObject.SetActive(!scopeOn && Alive && GunSlot && CurGun != null);
+            if (viewModel != null) viewModel.gameObject.SetActive(!scopeOn && opticOn == 0 && Alive && GunSlot && CurGun != null && utilHold < 0);
+            if (utilHold >= 0 && meleeVM != null) meleeVM.gameObject.SetActive(false);
             if (meleeVM != null && slot != 1) meleeVM.gameObject.SetActive(false);
             UpdatePost(dt);
             if (me != null && me.dead)
@@ -744,7 +752,8 @@ namespace RiftSquad
             float strafe = -Vector3.Dot(new Vector3(vel.x, 0, vel.z), Right) * 0.18f;
             recoil = Mathf.Max(0, recoil - dt * 4);
             cam.transform.rotation = Quaternion.Euler(-pitch * Mathf.Rad2Deg - camKick * 0.06f + shakeRot.x, yaw * Mathf.Rad2Deg + shakeRot.y, (me != null && me.dn ? 17 : 0) + dashTiltV + strafe + shakeRot.z);
-            if (GunSlot && viewModel != null) AnimateViewModel(dt, bobAmt);
+            if (utilHold >= 0) AnimateUtil(dt);
+            else if (GunSlot && viewModel != null) AnimateViewModel(dt, bobAmt);
             else if (slot == 1) AnimateMelee(dt, bobAmt);
             else drawT += dt;
         }
@@ -1009,6 +1018,7 @@ namespace RiftSquad
                 foreach (var r in v.GetComponentsInChildren<Renderer>(true)) r.enabled = !pb.inv || Mathf.Sin(time * 30) > 0.6f;
             }
             foreach (var id in playerObjs.Keys.ToList()) if (!seenP.Contains(id)) { Destroy(playerObjs[id].gameObject); playerObjs.Remove(id); }
+            UpdateOutlines();
 
             var L = latest;
             float age = Time.time - L.time;
@@ -1156,7 +1166,8 @@ namespace RiftSquad
                         break;
                     }
                 case EvK.Chain:
-                    if (e.pts != null && e.pts.Count > 1) { Effects.Lightning(e.pts, (e.f & 1) != 0 ? GameData.Hex(0x3dffb0) : GameData.Hex(0x7af0ff)); Sfx.Play("zap", (e.f & 1) != 0 ? 0.25f : 0.6f); }
+                    if (e.pts != null && e.pts.Count > 1) { Effects.Lightning(e.pts, (e.f & 2) != 0 ? GameData.Hex(0xb8fff0) : (e.f & 1) != 0 ? GameData.Hex(0x3dffb0) : GameData.Hex(0x7af0ff)); Sfx.Play("zap", (e.f & 1) != 0 ? 0.25f : (e.f & 2) != 0 ? 0.4f : 0.6f); }
+                    if ((e.f & 2) != 0 && e.p == myId && e.v > 0 && GunSlot) ammo = Mathf.Min(MagSize(), ammo + e.v);
                     break;
                 case EvK.Tele: Effects.Telegraph(e.x, e.z, e.r, e.a); if (e.r > 5) Sfx.Play("tele"); break;
                 case EvK.Tp: if (e.p == myId) TeleportTo(new Vector3(e.x, e.y, e.z), e.a); break;

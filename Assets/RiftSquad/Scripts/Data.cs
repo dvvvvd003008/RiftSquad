@@ -37,7 +37,7 @@ namespace RiftSquad
         public float slow, exec, distBonus, closeBonus, eliteDmg, shieldRegen, lowHpArmor;
         public float banner, skillHeal; public int extraOffer; public float pickupRange = 1, dropBonus, frenzy, corpseBoom;
         public float noncritMul = 1; public bool gamble; public int chainJumps = 2; public float boomR = 1, jumpMul = 1, killRate;
-        public float lowHpExec, lowHpExecMul = 0.6f; public int markTargets = 6; public bool overkill; public float dmgTaken = 1;
+        public float lowHpExec, lowHpExecMul = 0.4f; public int markTargets = 6; public bool overkill; public float dmgTaken = 1;
         public float phantomHeal, everyNth; public bool immortal;
         // 流派扩展
         public float rateRamp, elemBonus, reflect, taunt, hpToDmg, teamHeal, overShield;
@@ -45,7 +45,7 @@ namespace RiftSquad
         public float asExtend, asPower, sgFortress, shieldDmg, snHeadCdr, gsReset, ricochet;
         public int turretCount; public float turretRate, turretChain, turretRange = 1;
         // 进阶卡
-        public int rampMax = 10, turretMax = 6; public float doubleCrit, burnSpread, snPhantomRate, gsBoom, sgQuake, turretHeal = 1;
+        public int rampMax = 10, turretMax = 6; public float arc, arcDmg = 0.7f, arcRange = 8, arcSlow, arcRefund; public int arcJumps = 3; public float doubleCrit, burnSpread, snPhantomRate, gsBoom, sgQuake, turretHeal = 1;
     }
 
     public class UpgradeDef
@@ -83,29 +83,29 @@ namespace RiftSquad
         {
             new CharDef { id = 0, name = "C-23", title = "突击枪手", color = Hex(0xff8a3d), hp = 120, speed = 7.6f, armor = 0,
                 blurb = "全能的正面火力。持续压制，越打越快。",
-                gun = new GunDef { name = "C-23「烈焰」突击步枪", kind = GunKind.Rifle, dmg = 14, rate = 9, mag = 32, reload = 1.6f, spread = 0.016f, pellets = 1, auto = true, pierce = 0, zoom = 1.35f, range = 120 },
+                gun = new GunDef { name = "C-23「烈焰」突击步枪", kind = GunKind.Rifle, dmg = 17, rate = 9, mag = 32, reload = 1.6f, spread = 0.016f, pellets = 1, auto = true, pierce = 0, zoom = 1.35f, range = 120 },
                 skillName = "火力全开", skillCd = 22, skillDur = 6, skillDesc = "6 秒内射速 ×2、不消耗弹药、移速 +20%。",
                 passiveName = "战斗节奏", passiveDesc = "每次击杀使技能冷却减少 1 秒。" },
             new CharDef { id = 1, name = "罗恩-撕裂者", title = "霰弹枪手", color = Hex(0x4da3ff), hp = 160, speed = 6.9f, armor = 0.2f,
                 blurb = "皮糙肉厚的前排。贴脸一枪，冲进怪堆。",
-                gun = new GunDef { name = "RN-12「碎裂者」霰弹枪", kind = GunKind.Shotgun, dmg = 9, rate = 1.5f, mag = 7, reload = 2.1f, spread = 0.075f, pellets = 9, auto = false, pierce = 0, zoom = 1.2f, range = 40 },
+                gun = new GunDef { name = "RN-12「碎裂者」霰弹枪", kind = GunKind.Shotgun, dmg = 11, rate = 1.5f, mag = 7, reload = 2.1f, spread = 0.075f, pellets = 9, auto = false, pierce = 0, zoom = 1.2f, range = 40 },
                 skillName = "钢铁冲锋", skillCd = 12, skillDesc = "向前冲刺约 10 米，撞飞并眩晕路径上的敌人（50 伤害），获得 60 点护盾。",
                 passiveName = "厚重装甲", passiveDesc = "受到的所有伤害降低 20%。" },
             new CharDef { id = 2, name = "渡鸦", title = "幽影狙击手", color = Hex(0xb46bff), hp = 100, speed = 8.3f, armor = 0,
                 blurb = "一枪一个。爆头伤害极高，子弹可穿透。",
-                gun = new GunDef { name = "RV-1「长弓」狙击步枪", kind = GunKind.Sniper, dmg = 125, rate = 1.6f, mag = 6, reload = 1.9f, spread = 0, pellets = 1, auto = false, pierce = 3, zoom = 3.2f, range = 250 },
+                gun = new GunDef { name = "RV-1「长弓」狙击步枪", kind = GunKind.Sniper, dmg = 92, rate = 1.6f, mag = 6, reload = 1.9f, spread = 0, pellets = 1, auto = false, pierce = 2, zoom = 3.2f, range = 250 },
                 skillName = "幻影狙击", skillCd = 10, skillDur = 8, skillDesc = "震退并眩晕身边 7 米内的敌人，隐身 3 秒，接下来 3 发子弹必定暴击、伤害 ×2 并无限穿透。",
-                passiveName = "弱点洞察", passiveDesc = "爆头倍率 ×3；爆头击杀返还 1 发子弹并回复 4 生命。" },
-            new CharDef { id = 3, name = "伏特", title = "电弧工程师", color = Hex(0x3dffb0), hp = 110, speed = 7.6f, armor = 0,
+                passiveName = "弱点洞察", passiveDesc = "爆头倍率 ×2.5；爆头击杀返还 1 发子弹并回复 4 生命。" },
+            new CharDef { id = 3, name = "伏特", title = "电弧工程师", color = Hex(0x3dffb0), hp = 120, speed = 7.6f, armor = 0,
                 blurb = "团队的后盾。放塔回血，电弧连锁清怪。",
-                gun = new GunDef { name = "VT-9「脉冲」冲锋枪", kind = GunKind.Smg, dmg = 8, rate = 14, mag = 45, reload = 1.4f, spread = 0.032f, pellets = 1, auto = true, pierce = 0, zoom = 1.25f, range = 80 },
+                gun = new GunDef { name = "VT-9「脉冲」冲锋枪", kind = GunKind.Smg, dmg = 12, rate = 14, mag = 45, reload = 1.3f, spread = 0.024f, pellets = 1, auto = true, pierce = 0, zoom = 1.25f, range = 80 },
                 skillName = "修复哨塔", skillCd = 20, skillDur = 12, skillDesc = "部署哨塔 12 秒：每秒为 6 米内队友回复 8 生命，并电击附近敌人。",
                 passiveName = "电弧连锁", passiveDesc = "命中有 20% 几率弹射到 2 个附近敌人；救援队友速度 ×2。" },
             new CharDef { id = 4, name = "凯恩-死线", title = "神枪手", color = Hex(0xff4d4d), hp = 105, speed = 7.9f, armor = 0,
                 blurb = "一把沙漠之鹰走天下。专挑残血，见一个点一个。",
-                gun = new GunDef { name = "KN-50「沙漠之鹰」", kind = GunKind.Deagle, dmg = 52, rate = 3.2f, mag = 8, reload = 1.4f, spread = 0.007f, pellets = 1, auto = false, pierce = 1, zoom = 1.5f, range = 160 },
+                gun = new GunDef { name = "KN-50「沙漠之鹰」", kind = GunKind.Deagle, dmg = 42, rate = 3.2f, mag = 8, reload = 1.4f, spread = 0.007f, pellets = 1, auto = false, pierce = 1, zoom = 1.5f, range = 160 },
                 skillName = "死神点名", skillCd = 13, skillDesc = "锁定前方视野内最多 6 个敌人，瞬间各补一枪必定爆头的子弹（伤害 ×3），并立即装满弹匣。",
-                passiveName = "斩杀", passiveDesc = "对生命低于 30% 的敌人伤害 +60%；击杀后 2 秒内射速 +30%。" },
+                passiveName = "斩杀", passiveDesc = "对生命低于 30% 的敌人伤害 +40%；击杀后 2 秒内射速 +30%。" },
         };
 
         public static Stats BaseStats(int cid)
@@ -113,7 +113,7 @@ namespace RiftSquad
             var c = Chars[cid];
             return new Stats
             {
-                maxHp = c.hp, headMul = cid == C.Sniper ? 3 : 2, pierce = c.gun.pierce, armor = c.armor,
+                maxHp = c.hp, headMul = cid == C.Sniper ? 2.5f : 2, pierce = c.gun.pierce, armor = c.armor,
                 chain = cid == C.Engineer ? 0.2f : 0, killRate = cid == C.Gunslinger ? 0.3f : 0, lowHpExec = cid == C.Gunslinger ? 0.3f : 0,
             };
         }
@@ -170,7 +170,7 @@ namespace RiftSquad
             new UpgradeDef("headpro", "爆头专家", 2, 3, "爆头倍率 +0.5", s => s.headMul += 0.5f).T("火力"),
             new UpgradeDef("third", "三连击", 2, 2, "每第 3 次命中额外造成 60% 伤害", s => s.everyNth += 0.6f).T("火力"),
             new UpgradeDef("multi", "分裂弹", 3, 3, "每次射击额外发射 1 发子弹（霰弹枪 +3 颗弹丸）", s => s.extraPellets += 1).T("攻速"),
-            new UpgradeDef("chain", "连锁闪电", 3, 3, "命中有 15% 几率弹射闪电到附近敌人", s => s.chain += 0.15f).T("元素"),
+            new UpgradeDef("chain", "静电弹", 3, 3, "命中有 15% 几率弹射闪电到附近敌人", s => s.chain += 0.15f).T("元素"),
             new UpgradeDef("boom", "爆裂弹", 3, 3, "命中有 15% 几率引发小范围爆炸", s => s.explosive += 0.15f).T("元素"),
             new UpgradeDef("berserk", "狂战士", 3, 2, "每损失 10% 生命，伤害 +4%", s => s.berserk += 0.04f).T("火力"),
             new UpgradeDef("thorns", "荆棘装甲", 3, 2, "近战攻击你的敌人受到 40 点反伤", s => s.thorns += 40).T("坦克"),
@@ -223,6 +223,10 @@ namespace RiftSquad
             new UpgradeDef("en_array", "哨塔阵列", 3, 2, "每次多部署 1 座哨塔（叠满一次放 3 座）", s => s.turretCount += 1, C.Engineer).T("炮台"),
             new UpgradeDef("en_rapid", "高频线圈", 3, 2, "哨塔攻击速度 +60%，攻击与治疗范围 +30%", s => { s.turretRate += 0.6f; s.turretRange += 0.3f; }, C.Engineer).T("炮台"),
             new UpgradeDef("en_storm", "雷暴哨塔", 4, 1, "哨塔攻击必定连锁闪电，持续时间与强度大幅提升；代价：你自己的枪伤害 -20%", s => { s.turretChain = 1; s.turretBoost += 2; s.dmgMul -= 0.2f; }, C.Engineer).T("炮台"),
+            new UpgradeDef("en_arc", "连锁闪电", 3, 3, "冲锋枪子弹命中有 25% 几率放出闪电，弹射到 8 米内最多 3 个敌人（每跳 70% 伤害）。可叠加：每张 +25% 几率", s => s.arc += 0.25f, C.Engineer).T("电弧"),
+            new UpgradeDef("en_coil", "电弧枪管", 2, 3, "冲锋枪伤害 +8%，连锁闪电几率 +8%", s => { s.dmgMul += 0.08f; s.arc += 0.08f; }, C.Engineer).T("电弧"),
+            new UpgradeDef("en_amp", "高压电容", 3, 2, "【进阶·连锁闪电】连锁闪电每跳伤害 +25%（衰减更少），弹射距离 +40%", s => { s.arcDmg += 0.25f; s.arcRange *= 1.4f; }, C.Engineer).T("电弧").Req("en_arc"),
+            new UpgradeDef("en_static", "感应线圈", 2, 2, "【进阶·连锁闪电】被连锁闪电击中的敌人减速 30%，持续 1.5 秒", s => s.arcSlow = Mathf.Min(0.6f, s.arcSlow + 0.3f), C.Engineer).T("电弧").Req("en_arc"),
             new UpgradeDef("gs_reset", "收割名单", 3, 2, "死神点名每击杀 1 个敌人返还 1.5 秒冷却", s => s.gsReset += 1.5f, C.Gunslinger).T("点名"),
             new UpgradeDef("gs_rico", "跳弹", 3, 2, "命中后 35% 几率弹射到 10 米内另一个敌人（60% 伤害）", s => s.ricochet += 0.35f, C.Gunslinger).T("点名"),
             // ---- 进阶卡：拿到前置卡后才会出现 ----
@@ -237,6 +241,7 @@ namespace RiftSquad
             new UpgradeDef("sn_rapid", "影袭连射", 4, 1, "【进阶·猎杀节奏】有幻影子弹时射速 +80%，幻影子弹 +2", s => { s.snPhantomRate += 0.8f; s.phantomShots += 2; }, C.Sniper).T("猎杀").Req("sn_cdr"),
             new UpgradeDef("en_array2", "哨塔军团", 4, 1, "【进阶·哨塔阵列】再多部署 1 座哨塔，同时存在上限 6 → 10 座", s => { s.turretCount += 1; s.turretMax = 10; }, C.Engineer).T("炮台").Req("en_array"),
             new UpgradeDef("en_medic", "治疗矩阵", 3, 1, "【进阶·高频线圈】哨塔治疗 ×2", s => s.turretHeal += 1, C.Engineer).T("炮台").Req("en_rapid"),
+            new UpgradeDef("en_overload", "电弧过载", 4, 1, "【进阶·连锁闪电】闪电再弹射 +3 次且伤害不衰减；闪电每击杀 1 个敌人返还 2 发子弹", s => { s.arcJumps += 3; s.arcDmg = Mathf.Max(1, s.arcDmg + 0.3f); s.arcRefund += 2; }, C.Engineer).T("电弧").Req("en_arc"),
             new UpgradeDef("gs_doom", "死亡宣告", 4, 1, "【进阶·死神名单】点名子弹命中后在目标处爆炸（技能伤害的 50%）", s => s.gsBoom = 0.5f, C.Gunslinger).T("点名").Req("gs_more"),
         };
 
@@ -274,6 +279,8 @@ namespace RiftSquad
                 apply = new Action<Stats>[] { s => s.phantomShots += 1, s => s.snHeadCdr += 1, s => s.headMul += 1 } },
             new TagBonus { tag = "炮台", owner = C.Engineer, at = Exc, desc = new[] { "哨塔攻速 +20%", "每次多部署 1 座哨塔", "哨塔攻击必定连锁闪电，范围 +30%" },
                 apply = new Action<Stats>[] { s => s.turretRate += 0.2f, s => s.turretCount += 1, s => { s.turretChain = 1; s.turretRange += 0.3f; } } },
+            new TagBonus { tag = "电弧", owner = C.Engineer, at = Exc, desc = new[] { "连锁闪电几率 +10%", "闪电弹射 +1 次，伤害 +15%", "闪电几率 +15%，被闪电击中的敌人受到伤害 +15%" },
+                apply = new Action<Stats>[] { s => s.arc += 0.1f, s => { s.arcJumps += 1; s.arcDmg += 0.15f; }, s => { s.arc += 0.15f; s.elemBonus += 0.15f; } } },
             new TagBonus { tag = "点名", owner = C.Gunslinger, at = Exc, desc = new[] { "死神点名多锁定 2 个目标", "点名击杀再返还 1 秒冷却", "跳弹几率 +25%，斩杀线 +10%" },
                 apply = new Action<Stats>[] { s => s.markTargets += 2, s => s.gsReset += 1, s => { s.ricochet += 0.25f; s.lowHpExec += 0.1f; } } },
         };
@@ -291,11 +298,14 @@ namespace RiftSquad
             new EnemyDef { key = "bomber", name = "自爆虫", hp = 28, spd = 6.4f, r = 0.45f, dmg = 28, blast = 3.6f, cost = 1, color = Hex(0xffb23d), bodyR = 0.5f, bodyH = 0.8f, headY = 1.0f, headR = 0.28f },
             new EnemyDef { key = "drone", name = "蜂刺无人机", hp = 32, spd = 4.6f, r = 0.45f, dmg = 6, cd = 1.1f, pspd = 22, pref = 10, fly = 3.3f, cost = 1.5f, color = Hex(0x3dd8ff), bodyR = 0.5f, bodyH = 0.5f, headY = 0.25f, headR = 0.3f },
             new EnemyDef { key = "brute", name = "重装蛮兵", hp = 280, spd = 2.6f, r = 1.0f, dmg = 26, range = 2.6f, cd = 1.6f, cost = 4, color = Hex(0xa04dff), bodyR = 0.95f, bodyH = 2.3f, headY = 2.75f, headR = 0.45f },
-            new EnemyDef { key = "colossus", name = "裂隙巨像", boss = true, hp = 2600, spd = 2.4f, r = 2.0f, dmg = 35, color = Hex(0xff5a2a), bodyR = 1.9f, bodyH = 4.2f, headY = 5.0f, headR = 0.9f },
+            new EnemyDef { key = "colossus", name = "裂隙巨像", boss = true, hp = 4300, spd = 3.0f, r = 2.0f, dmg = 35, color = Hex(0xff5a2a), bodyR = 1.9f, bodyH = 4.2f, headY = 5.0f, headR = 0.9f },
             new EnemyDef { key = "queen", name = "虚空蜂后", boss = true, hp = 4000, spd = 4.0f, r = 1.8f, dmg = 14, fly = 6, color = Hex(0x3dd8ff), bodyR = 1.8f, bodyH = 1.6f, headY = 1.2f, headR = 0.8f },
             new EnemyDef { key = "core", name = "终焉核心", boss = true, hp = 6500, spd = 0, r = 2.6f, dmg = 12, fly = 3, color = Hex(0xff3dd0), bodyR = 2.4f, bodyH = 3.2f, headY = 3.6f, headR = 1.0f },
+            new EnemyDef { key = "phaser", name = "相位潜行者", hp = 70, spd = 4.2f, r = 0.5f, dmg = 14, range = 1.8f, cd = 1.2f, cost = 2, color = Hex(0xb06cff), bodyR = 0.42f, bodyH = 1.9f, headY = 1.78f, headR = 0.2f },
+            new EnemyDef { key = "warden", name = "愈合图腾", hp = 130, spd = 2.4f, r = 0.6f, dmg = 0, cd = 4.5f, pref = 14, cost = 3, color = Hex(0x3dffc8), bodyR = 0.5f, bodyH = 2.1f, headY = 1.95f, headR = 0.28f },
+            new EnemyDef { key = "splitter", name = "分裂囊虫", hp = 95, spd = 3.0f, r = 0.75f, dmg = 12, range = 1.9f, cd = 1.3f, cost = 2, color = Hex(0xffb03d), bodyR = 0.7f, bodyH = 1.3f, headY = 0.95f, headR = 0.3f },
         };
-        public const int Crawler = 0, Spitter = 1, Bomber = 2, Drone = 3, Brute = 4, Colossus = 5, Queen = 6, Core = 7;
+        public const int Crawler = 0, Spitter = 1, Bomber = 2, Drone = 3, Brute = 4, Colossus = 5, Queen = 6, Core = 7, Phaser = 8, Warden = 9, Splitter = 10;
         public static int EnemyIndex(string key) { for (int i = 0; i < Enemies.Length; i++) if (Enemies[i].key == key) return i; return 0; }
 
         public static readonly Theme[] Themes = new Theme[]

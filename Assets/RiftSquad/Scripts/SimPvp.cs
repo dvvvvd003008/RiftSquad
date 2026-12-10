@@ -91,7 +91,7 @@ namespace RiftSquad
             if (mode == PvpMode.FFA)
             {
                 phase = Phase.Round; pvpTimer = GameData.FfaTime;
-                foreach (var p in Players) { if (p.team == 0) { p.dead = true; continue; } p.armor = 100; p.helmet = true; p.wP = 5; FfaSpawn(p); }
+                foreach (var p in Players) { if (p.team == 0) { p.dead = true; continue; } p.armor = GameData.HeavyArmor; p.helmet = true; p.wP = 5; FfaSpawn(p); }
                 Ev(new Ev { k = EvK.Banner, text = "死斗开始", sub = "先拿到 " + killTo + " 个击杀获胜 · 武器免费，按 " + "B 购买" });
             }
             else BeginBuy();
@@ -127,8 +127,23 @@ namespace RiftSquad
             var a = GameData.Weapon(p.wP); var b = GameData.Weapon(p.wS);
             p.ammo[0] = a != null ? a.mag : 0; p.ammo[1] = b != null ? b.mag : 0;
         }
+        // 出生朝向：在默认方向附近找一个视野最开阔的方向（不要一出生脸贴着集装箱 / 墙）
+        float OpenYaw(Vector3 sp, float yaw0)
+        {
+            float best = yaw0, bs = -1;
+            for (int k = 0; k < 24; k++)
+            {
+                float a = yaw0 + (k - 12) * Mathf.PI / 12;
+                float dx = Mathf.Sin(a), dz = Mathf.Cos(a), free = 0;
+                for (float r = 1.5f; r <= 24; r += 1.5f) { if (GameData.SegBlocked(sp.x, sp.z, sp.x + dx * r, sp.z + dz * r, map.obs, 1.6f) || Mathf.Abs(sp.x + dx * r) > map.half || Mathf.Abs(sp.z + dz * r) > map.half) break; free = r; }
+                float score = free + 6 * Mathf.Cos(a - yaw0);
+                if (score > bs) { bs = score; best = a; }
+            }
+            return best;
+        }
         void SpawnAt(SPlayer p, Vector3 sp, float yaw)
         {
+            yaw = OpenYaw(sp, yaw);
             p.x = sp.x; p.y = 0; p.z = sp.z; p.yaw = yaw; p.histN = 0;
             p.floorTp = (p.floorTp + 1) % 250;
             Ev(new Ev { k = EvK.Tp, p = p.id, x = sp.x, y = 0, z = sp.z, a = yaw });
@@ -143,7 +158,7 @@ namespace RiftSquad
                 md += R01() * 30;
                 if (md > bd) { bd = md; best = s; }
             }
-            p.dead = false; p.hp = 100; p.armor = 100; p.helmet = true; p.respawnAt = -1; p.protUntil = time + GameData.SpawnProtect; p.dmgBy.Clear();
+            p.dead = false; p.hp = 100; p.armor = GameData.HeavyArmor; p.helmet = true; p.respawnAt = -1; p.protUntil = time + GameData.SpawnProtect; p.dmgBy.Clear();
             if (p.wS < 0) p.wS = 0;
             RefillAmmo(p); p.reloadUntil[0] = p.reloadUntil[1] = 0; p.tokens = 3;
             SpawnAt(p, best, Mathf.Atan2(-best.x, -best.z));
@@ -265,18 +280,18 @@ namespace RiftSquad
                 Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -w.price, text = w.name, t = 1 });
                 return;
             }
-            if (item == BuyKevlar && p.armor < 100)
+            if (item == BuyKevlar && p.armor < GameData.LightArmor)
             {
                 if (!free && p.money < GameData.KevlarPrice) return;
-                if (!free) p.money -= GameData.KevlarPrice; p.armor = 100;
-                Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -GameData.KevlarPrice, text = "防弹衣", t = 1 });
+                if (!free) p.money -= GameData.KevlarPrice; p.armor = GameData.LightArmor; p.helmet = false;
+                Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -GameData.KevlarPrice, text = "轻甲", t = 1 });
             }
-            else if (item == BuyHelmet && !(p.armor >= 100 && p.helmet))
+            else if (item == BuyHelmet && p.armor < GameData.HeavyArmor)
             {
-                int price = p.armor >= 100 ? GameData.HelmetUpgrade : GameData.HelmetPrice;
+                int price = p.helmet || p.armor >= GameData.LightArmor ? GameData.HelmetUpgrade : GameData.HelmetPrice;
                 if (!free && p.money < price) return;
-                if (!free) p.money -= price; p.armor = 100; p.helmet = true;
-                Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -price, text = "防弹衣 + 头盔", t = 1 });
+                if (!free) p.money -= price; p.armor = GameData.HeavyArmor; p.helmet = true;
+                Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -price, text = "重甲", t = 1 });
             }
             else if (item == BuyUtil && mode != PvpMode.FFA)
             {
@@ -318,7 +333,7 @@ namespace RiftSquad
                 if (!players.TryGetValue(h.e, out v) || v.dead || !Enemies(p, v) || v.protUntil > time) continue;
                 int n = Mathf.Min(w.pellets, h.h + h.b + h.l); if (n <= 0) continue;
                 float dist;
-                if (!PvpVisible(p, v, w.range + 3, out dist)) continue;
+                if (!PvpVisible(p, v, w.range + 3, out dist, m.o)) continue;
                 int head = Mathf.Min(n, h.h), body = Mathf.Min(n - head, h.b), leg = Mathf.Min(n - head - body, h.l);
                 for (int i = 0; i < head + body + leg && !v.dead; i++)
                 {
@@ -328,19 +343,27 @@ namespace RiftSquad
                 }
             }
         }
-        // 主机视线校验：射手眼睛 → 目标最近 0.4 秒内任一位置（身体或头部高度）没被墙挡
-        bool PvpVisible(SPlayer a, SPlayer b, float maxDist, out float dist)
+        // 主机视线校验（宽松的延迟补偿）：射手枪口 → 目标最近 0.5 秒内任一位置的头 / 肩 / 身体 / 腿，
+        // 只要有一条线没被墙挡就算有效。射手看到的是插值后的旧画面，探头时只露半个肩膀也要算。
+        static readonly float[] visH = { 1.65f, 1.25f, 0.6f };
+        static readonly float[] visSide = { 0, 0.3f, -0.3f };
+        bool PvpVisible(SPlayer a, SPlayer b, float maxDist, out float dist, Vector3 muzzle = default(Vector3))
         {
-            dist = Mathf.Sqrt(D2(a.x, a.z, b.x, b.z));
+            float ax = a.x, az = a.z;
+            if (muzzle != default(Vector3) && D2(muzzle.x, muzzle.z, a.x, a.z) < 2.5f * 2.5f) { ax = muzzle.x; az = muzzle.z; }   // 用客户端开火时的位置（防作弊：不能离服务器位置太远）
+            dist = Mathf.Sqrt(D2(ax, az, b.x, b.z));
             if (dist > maxDist) return false;
             int n = Mathf.Min(b.histN, b.hist.Length);
             for (int k = -1; k < n; k++)
             {
                 Vector3 bp;
                 if (k < 0) bp = new Vector3(b.x, b.y, b.z);
-                else { int i = (b.histN - 1 - k) % b.hist.Length; if (time - b.histT[i] > 0.4f) break; bp = b.hist[i]; }
-                foreach (float hy in new[] { 1.4f, 0.8f })
-                    if (!GameData.SegBlocked(a.x, a.z, bp.x, bp.z, allObs, Mathf.Min(a.y + 1.5f, bp.y + hy))) return true;
+                else { int i = (b.histN - 1 - k) % b.hist.Length; if (time - b.histT[i] > 0.5f) break; bp = b.hist[i]; }
+                float dx = bp.x - ax, dz = bp.z - az, len = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
+                float px = -dz / len, pz = dx / len;
+                foreach (float hy in visH)
+                    foreach (float sd in visSide)
+                        if (!GameData.SegBlocked(ax, az, bp.x + px * sd, bp.z + pz * sd, allObs, Mathf.Min(a.y + 1.5f, bp.y + hy))) return true;
             }
             return false;
         }
@@ -421,9 +444,13 @@ namespace RiftSquad
             {
                 case UtilKind.Frag: case UtilKind.Flash: case UtilKind.Smoke: case UtilKind.Molotov: case UtilKind.Dart:
                     {
-                        float spd = kind == UtilKind.Dart ? 30 : 17;
-                        var n = new SNade { id = NewId(), owner = p.id, team = p.team, kind = kind, x = o.x + dir.x * 0.4f, y = o.y + dir.y * 0.4f, z = o.z + dir.z * 0.4f,
-                            vx = dir.x * spd, vy = dir.y * spd + (kind == UtilKind.Dart ? 1.5f : 2.5f), vz = dir.z * spd, fuse = kind == UtilKind.Frag ? 1.6f : kind == UtilKind.Flash ? 1.4f : 8 };
+                        // 新客户端直接发出手速度（含力度和继承的移动速度）；旧格式（单位方向）按满力处理
+                        Vector3 v0;
+                        if (dir.magnitude > 1.5f) v0 = Vector3.ClampMagnitude(dir, kind == UtilKind.Dart ? 34 : 26);
+                        else { float spd = kind == UtilKind.Dart ? 30 : 17.1f; v0 = dir.normalized * spd + Vector3.up * (kind == UtilKind.Dart ? 1.5f : 2.5f); }
+                        var nd = v0.normalized;
+                        var n = new SNade { id = NewId(), owner = p.id, team = p.team, kind = kind, x = o.x + nd.x * 0.4f, y = o.y + nd.y * 0.4f, z = o.z + nd.z * 0.4f,
+                            vx = v0.x, vy = v0.y, vz = v0.z, fuse = kind == UtilKind.Frag ? 1.5f : kind == UtilKind.Flash ? 1.5f : kind == UtilKind.Molotov ? 2.0f : 8 };
                         nades.Add(n);
                         break;
                     }
@@ -461,7 +488,7 @@ namespace RiftSquad
                     int steps = 3; float h = dt / steps;
                     for (int s = 0; s < steps; s++)
                     {
-                        n.vy -= (n.kind == UtilKind.Dart ? 9 : 19) * h;
+                        n.vy -= (n.kind == UtilKind.Dart ? 9 : NadeGravity) * h;
                         float nx = n.x + n.vx * h, ny = n.y + n.vy * h, nz = n.z + n.vz * h;
                         bool hit = false;
                         foreach (var o in allObs)
@@ -470,16 +497,17 @@ namespace RiftSquad
                             if (Mathf.Abs(nx - o.x) < o.w / 2 + 0.1f && Mathf.Abs(nz - o.z) < o.d / 2 + 0.1f)
                             {
                                 bool wasAbove = n.y > o.h - 0.05f;
-                                if (wasAbove) { ny = o.h + 0.06f; if (n.vy < 0) n.vy = -n.vy * 0.35f; n.vx *= 0.65f; n.vz *= 0.65f; }
+                                if (wasAbove) { ny = o.h + 0.06f; GroundBounce(n, h); }
                                 else
                                 {
                                     bool inX = Mathf.Abs(n.x - o.x) < o.w / 2 + 0.1f;
-                                    if (inX) { n.vz = -n.vz * 0.45f; nz = n.z; } else { n.vx = -n.vx * 0.45f; nx = n.x; }
+                                    if (inX) { n.vz = -n.vz * NadeElastic; nz = n.z; } else { n.vx = -n.vx * NadeElastic; nx = n.x; }
+                                    n.vy *= 0.8f;
                                 }
                                 hit = true;
                             }
                         }
-                        if (ny < 0.06f) { ny = 0.06f; if (n.vy < 0) n.vy = -n.vy * 0.35f; n.vx *= 0.65f; n.vz *= 0.65f; hit = true; }
+                        if (ny < 0.06f) { ny = 0.06f; GroundBounce(n, h); hit = true; }
                         if (Mathf.Abs(nx) > map.half - 0.1f) { n.vx = -n.vx * 0.45f; nx = Mathf.Clamp(nx, -map.half + 0.1f, map.half - 0.1f); hit = true; }
                         if (Mathf.Abs(nz) > map.half - 0.1f) { n.vz = -n.vz * 0.45f; nz = Mathf.Clamp(nz, -map.half + 0.1f, map.half - 0.1f); hit = true; }
                         n.x = nx; n.y = ny; n.z = nz;
@@ -496,6 +524,20 @@ namespace RiftSquad
             }
         }
 
+        // 投掷物物理（参考 Source 引擎的手雷）：重力 = 0.4 × 800 单位/秒² ≈ 8.1 m/s²；撞墙 / 落地保留 45% 速度；
+        // 贴地滚动时每秒按摩擦减速，低于 0.5 m/s 就停下。
+        public const float NadeGravity = 8.1f, NadeElastic = 0.45f, NadeRollFriction = 2.4f;
+        static void GroundBounce(SNade n, float h)
+        {
+            if (n.vy < -1.2f) { n.vy = -n.vy * NadeElastic; n.vx *= 0.75f; n.vz *= 0.75f; }
+            else
+            {
+                n.vy = 0;
+                float s = Mathf.Sqrt(n.vx * n.vx + n.vz * n.vz), ns = Mathf.Max(0, s - NadeRollFriction * s * h - 0.6f * h);
+                if (ns < 0.5f) ns = 0;
+                if (s > 0.0001f) { n.vx *= ns / s; n.vz *= ns / s; }
+            }
+        }
         void Detonate(SNade n)
         {
             SPlayer owner; players.TryGetValue(n.owner, out owner);
@@ -509,7 +551,7 @@ namespace RiftSquad
                         float d = Vector3.Distance(new Vector3(v.x, v.y + 0.9f, v.z), new Vector3(n.x, n.y, n.z));
                         if (d > 5.5f || GameData.SegBlocked(n.x, n.z, v.x, v.z, allObs, Mathf.Max(n.y, v.y) + 0.5f)) continue;
                         float dmg = 98 * (1 - d / 5.5f) * (v == owner ? 0.5f : 1);
-                        float hp = v.armor > 0 ? dmg * 0.55f : dmg, ad = v.armor > 0 ? (dmg - hp) * 0.5f : 0;
+                        float hp, ad; GameData.ArmorSplit(dmg, v.armor, out hp, out ad);
                         ApplyPvpDamage(v, owner, hp, ad, -1, false, false, true);
                     }
                     break;

@@ -48,3 +48,6 @@ Thumbs.db
 
 Screenshots*/
 Screenshots_*.png
+
+# local reference videos (not tracked)
+docs/ref/

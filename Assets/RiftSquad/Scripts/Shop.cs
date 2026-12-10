@@ -269,8 +269,9 @@ namespace RiftSquad
                 if (Btn(kb, kn, false, cap, cap ? GOLD : CYAN)) { bindingAct = (int)acts[i]; Sfx.Play("uiClick", 0.5f); }
             }
             float by = r.yMax - 76;
-            if (Btn(new Rect(r.x + 30, by, 220, 50), "恢复默认键位")) { Binds.ResetAll(); bindingAct = -1; Sfx.Play("uiClick", 0.6f); }
-            if (Btn(new Rect(r.x + 360, by, 220, 50), "蹲下方式：" + (Binds.CrouchToggle ? "切换" : "按住"))) { Binds.CrouchToggle = !Binds.CrouchToggle; crouchOn = false; Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 30, by, 200, 50), "恢复默认键位")) { Binds.ResetAll(); bindingAct = -1; Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 245, by, 200, 50), "蹲下方式：" + (Binds.CrouchToggle ? "切换" : "按住"))) { Binds.CrouchToggle = !Binds.CrouchToggle; crouchOn = false; Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 460, by, 200, 50), "敌人描边：" + (Binds.EnemyOutline ? "开" : "关"))) { Binds.EnemyOutline = !Binds.EnemyOutline; outlineDirty = true; Sfx.Play("uiClick", 0.6f); }
             if (Btn(new Rect(r.xMax - 250, by, 220, 50), "返回", true, true)) { bindingAct = -1; if (inGame) settingsOpen = false; else screen = UiScreen.Menu; }
         }
     }

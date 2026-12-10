@@ -195,7 +195,7 @@ namespace RiftSquad
             if (w.kind == GunKind.Sniper && !ads) s += w.style == WStyle.Scout ? 0.05f : 0.08f;
             if (w.style == WStyle.Pump) s = w.spread * (ads ? 0.85f : 1) + w.moveSpread * mv + air;
             s *= 1 - 0.25f * crouchK;
-            if (ads && w.kind != GunKind.Sniper && w.style != WStyle.Pump) s *= 0.85f;
+            if (ads && w.optic > 0 && w.kind != GunKind.Sniper) s *= w.adsSpread;
             return s;
         }
         void PvpRecoil(WeaponDef w)
@@ -208,12 +208,38 @@ namespace RiftSquad
             recoilYawDebt += k.y * m * 0.4f;
             sprayN++;
         }
+        // PVP 移动：Source 引擎式的摩擦 + 加速（CS2 的 sv_friction 5.2 / sv_accelerate 5.5 / stopspeed 80u）。
+        // 结果：反向键急停约 75ms 降到 34% 速度以下（这时就能精准射击），只松开按键约 200ms。
+        // 空中几乎不能变向（只有很小的空中控制），落地前的速度保持。
+        const float PFriction = 5.2f, PAccel = 5.5f, PStopSpeed = 2.1f, PAirAccel = 12f, PAirWish = 0.8f;
+        void PvpAccelerate(Vector3 wish, float maxSpeed, float dt)
+        {
+            var h = new Vector3(vel.x, 0, vel.z);
+            if (onGround)
+            {
+                float sp = h.magnitude;
+                if (sp > 0.001f)
+                {
+                    float drop = Mathf.Max(sp, PStopSpeed) * PFriction * dt;
+                    h *= Mathf.Max(0, sp - drop) / sp;
+                }
+            }
+            if (wish.sqrMagnitude > 0.001f)
+            {
+                wish.y = 0; wish.Normalize();
+                float wishSpd = onGround ? maxSpeed : Mathf.Min(maxSpeed, PAirWish);
+                float cur = Vector3.Dot(h, wish), add = wishSpd - cur;
+                if (add > 0) h += wish * Mathf.Min(add, (onGround ? PAccel : PAirAccel) * maxSpeed * dt);
+            }
+            if (onGround && h.magnitude > maxSpeed * 1.02f) h = h.normalized * Mathf.Lerp(h.magnitude, maxSpeed, Mathf.Clamp01(dt * 10));   // 开镜 / 切枪减速时平滑降到上限
+            vel.x = h.x; vel.z = h.z;
+        }
         float PvpMoveSpeed()
         {
             var w = CurWeapon;
             float sp = GameData.PvpBaseSpeed * (slot == 1 ? 1.08f : w != null ? w.speed : 1);
             if (ads && w != null && w.kind == GunKind.Sniper) sp *= 0.55f;
-            else if (ads) sp *= 0.8f;
+            else if (ads) sp *= 0.76f;
             if (Binds.Held(Act.Dash)) sp *= 0.52f;              // 静步走（不发出脚步声）
             if (me != null && me.cd > 0) sp *= 0.6f;           // 被电弧地雷减速
             if (latest != null && latest.ph == Phase.Buy) sp *= 1;
@@ -228,13 +254,33 @@ namespace RiftSquad
         }
 
         // ---------------- 投掷物 / 技能 ----------------
-        void PvpUseUtil(int which)
+        static bool Throwable(UtilKind k) { return k == UtilKind.Frag || k == UtilKind.Flash || k == UtilKind.Smoke || k == UtilKind.Molotov || k == UtilKind.Dart; }
+
+        // ---------------- 手持投掷物（参考 CS2 / Valorant）----------------
+        // Q / E 先把投掷物拿到手上（0.4 秒），按住左键 = 拉环准备过肩远投，按住右键 = 低手近抛，两个一起 = 中等力度；
+        // 拉环至少 0.28 秒，松开按键才出手，出手动画 0.3 秒后切回原来的武器。再按一次同一个键收起。
+        // 出手速度：满力 17.1 m/s（CS 的 675 单位/秒），力度系数 0.3 + 0.7 × 力度；视线自动抬高 (90-|俯仰|)×10/90 度；
+        // 继承玩家 1.25 倍的移动速度（跑投、跳投更远）。重力 8.1 m/s²，撞墙保留 45% 速度，地面滚动有摩擦。
+        public int utilHold = -1; int utilSlot; UtilKind utilKind; float utilT, pinT, throwT = -1; int pinBtn; bool pinReleased; float throwStr;
+        Transform utilVM, utilNade;
+        const float UtilEquip = 0.4f, PinTime = 0.28f, ThrowAnim = 0.3f, ThrowSpeed = 17.1f;
+        void PvpUseUtil(int which) { PvpUseUtil(which, false); }
+        void PvpUseUtil(int which, bool instant)
         {
             if (!Alive || latest == null || latest.ph != Phase.Round || me == null) return;
             var kit = GameData.Kits[Mathf.Clamp(me.c, 0, GameData.Kits.Length - 1)];
             if (which == 0) { if (PvpModeNow == PvpMode.FFA || me.q <= 0) return; }
             else if (!me.eReady) return;
             var kind = which == 0 ? kit.q : kit.e;
+            if (Throwable(kind) && !instant)
+            {
+                if (utilHold == which && throwT < 0) { EndUtilHold(); return; }   // 再按一次：收起
+                if (throwT >= 0) return;
+                utilHold = which; utilSlot = slot; utilKind = kind; utilT = 0; pinT = 0; pinBtn = 0; pinReleased = false; inspectT = 0; reloadT = 0; ads = false;
+                BuildUtilVM(kind); Sfx.Play("draw", 0.5f);
+                return;
+            }
+            if (Throwable(kind)) { utilKind = kind; SendThrow(which, 1); return; }
             var f = cam.transform.forward;
             var eye = pos + Vector3.up * EyeH;
             Send(new ClientMsg { t = Msg.Util, i = which, o = eye, x = f.x, y = f.y, z = f.z });
@@ -249,6 +295,83 @@ namespace RiftSquad
             inspectT = 0;
         }
 
+        void BuildUtilVM(UtilKind kind)
+        {
+            if (utilVM != null) Destroy(utilVM.gameObject);
+            utilVM = new GameObject("utilVM").transform; utilVM.SetParent(cam.transform, false);
+            var hand = Models.HandGrip(utilVM, Vector3.zero, 12, me.c);
+            utilNade = Models.Nade((int)kind); utilNade.SetParent(hand, false);
+            utilNade.localPosition = new Vector3(0.012f, -0.028f, 0.03f); utilNade.localScale = Vector3.one * (kind == UtilKind.Dart ? 0.8f : 1.15f);
+            foreach (var r in utilVM.GetComponentsInChildren<Renderer>(true)) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
+            AnimateUtil(0);
+        }
+        void EndUtilHold()
+        {
+            utilHold = -1; throwT = -1;
+            if (utilVM != null) { Destroy(utilVM.gameObject); utilVM = null; }
+            drawT = 0;   // 切回武器时重新播放拔枪
+        }
+        // 在 Game.HandleInput 里调用：手上拿着投掷物时，左右键控制拉环 / 出手，不开枪
+        void PvpUtilInput()
+        {
+            if (utilHold < 0) return;
+            if (!Alive || latest == null || latest.ph != Phase.Round || slot != utilSlot) { EndUtilHold(); return; }
+            mouseDown = false; triggerPulled = false; ads = false;
+            if (throwT >= 0 || utilT < UtilEquip) return;
+            bool l = Binds.Held(Act.Fire), r = Binds.Held(Act.Aim);
+            if (pinBtn == 0 && (l || r)) { pinBtn = 1; pinT = 0; Sfx.Play("slideRel", 0.5f); }
+            if (pinBtn == 1)
+            {
+                if (l || r) throwStr = l && r ? 0.5f : l ? 1f : 0f;   // 松开那一刻的按键决定力度
+                else pinReleased = true;
+                if (pinReleased && pinT >= PinTime) { SendThrow(utilHold, throwStr); throwT = 0; Sfx.Play("whoosh", 0.7f); }
+            }
+        }
+        void SendThrow(int which, float str)
+        {
+            // 抬高出手角：和 CS 一样，平视时抬 10°，越往上 / 下看抬得越少
+            float pitchDeg = pitch * Mathf.Rad2Deg;
+            float lift = (90 - Mathf.Abs(pitchDeg)) * 10f / 90f;
+            var dir = Quaternion.Euler(-(pitchDeg + lift), yaw * Mathf.Rad2Deg, 0) * Vector3.forward;
+            float spd = (utilKind == UtilKind.Dart ? 30f : ThrowSpeed) * (0.3f + 0.7f * Mathf.Clamp01(str));
+            var v = dir * spd + new Vector3(vel.x, vel.y, vel.z) * 1.25f;
+            if (v.magnitude < 1.6f) v = v.normalized * 1.6f;
+            var eye = pos + Vector3.up * EyeH + Right * 0.12f;
+            Send(new ClientMsg { t = Msg.Util, i = which, o = eye, x = v.x, y = v.y, z = v.z });
+            kick = 0.6f;
+        }
+        void AnimateUtil(float dt)
+        {
+            if (utilVM == null) return;
+            utilT += dt; if (pinBtn == 1) pinT += dt;
+            if (throwT >= 0) { throwT += dt; if (throwT >= ThrowAnim) { EndUtilHold(); return; } }
+            // 姿态：拿出（从下方抬起）→ 持握 → 拉环（过肩向后举 / 低手向下沉）→ 出手（向前甩出，手里的弹消失）
+            float eq = Ease(0, UtilEquip, utilT);
+            var idleP = new Vector3(0.2f, -0.24f, 0.34f); var idleR = new Vector3(-8, -12, 4);
+            var p = Vector3.Lerp(idleP + new Vector3(0.05f, -0.25f, -0.05f), idleP, eq);
+            var r = Vector3.Lerp(idleR + new Vector3(40, 0, 0), idleR, eq);
+            if (pinBtn == 1)
+            {
+                float k = Ease(0, PinTime, pinT);
+                bool under = throwStr < 0.25f;
+                var cockP = under ? new Vector3(0.16f, -0.36f, 0.28f) : new Vector3(0.26f, -0.12f, 0.12f);
+                var cockR = under ? new Vector3(30, -5, 10) : new Vector3(-35, -25, 20);
+                p = Vector3.Lerp(p, cockP, k); r = Vector3.Lerp(r, cockR, k);
+            }
+            if (throwT >= 0)
+            {
+                float k = Ease(0, 0.12f, throwT), back = Ease(0.15f, ThrowAnim, throwT);
+                bool under = throwStr < 0.25f;
+                var relP = under ? new Vector3(0.08f, -0.18f, 0.55f) : new Vector3(0.02f, -0.2f, 0.6f);
+                var relR = under ? new Vector3(-40, 0, 0) : new Vector3(60, 10, -10);
+                p = Vector3.Lerp(p, relP, k) + new Vector3(0, -0.3f, 0) * back; r = Vector3.Lerp(r, relR, k);
+                if (utilNade != null) utilNade.gameObject.SetActive(throwT < 0.06f);
+            }
+            float bobK = Mathf.Sin(bob) * 0.01f;
+            utilVM.localPosition = p + new Vector3(sway.x, sway.y + bobK, 0);
+            utilVM.localRotation = Quaternion.Euler(r);
+        }
+
         // ---------------- 菜单输入 ----------------
         bool CanBuyNow { get { return Pvp && me != null && !me.dead && me.team > 0 && (latest.ph == Phase.Buy || (PvpModeNow == PvpMode.FFA && latest.ph == Phase.Round)); } }
         void PvpMenuInput()
@@ -259,6 +382,7 @@ namespace RiftSquad
                 else if (CanBuyNow) { buyOpen = true; Unlock(); Sfx.Play("uiClick"); }
             }
             if (buyOpen && (!CanBuyNow || Input.GetKeyDown(KeyCode.Escape))) { buyOpen = false; Lock(); }
+            if (Input.GetKeyDown(KeyCode.F9) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))) ToggleHitboxDebug();
         }
         int PvpScrollSlot(float wh)
         {
@@ -305,16 +429,102 @@ namespace RiftSquad
         // ---------------- 远端玩家 ----------------
         void AddHitboxes(PlayerView v, int pid)
         {
+            outlineState.Remove(pid);
             System.Action<Transform, Vector3, Vector3, int, bool> add = (par, c, size, zone, sphere) =>
             {
                 var go = new GameObject("hit" + zone); go.transform.SetParent(par, false); go.transform.localPosition = c;
                 if (sphere) go.AddComponent<SphereCollider>().radius = size.x; else go.AddComponent<BoxCollider>().size = size;
                 var pp = go.AddComponent<PlayerPart>(); pp.pid = pid; pp.zone = zone;
             };
-            if (v.head != null) add(v.head, new Vector3(0, 0.02f, 0.02f), new Vector3(0.17f, 0, 0), 0, true);
+            // 和模型对齐：头跟着头的俯仰转；躯干从骨盆到脖子（含肩）；两条腿各一个盒子挂在腿骨上，蹲下时跟着弯
+            if (v.head != null) add(v.head, new Vector3(0, 0.015f, 0.02f), new Vector3(0.165f, 0, 0), 0, true);
             var root = v.inner != null ? v.inner : v.transform;
-            add(root, new Vector3(0, 1.22f, 0), new Vector3(0.52f, 0.6f, 0.34f), 1, false);
-            add(root, new Vector3(0, 0.47f, 0), new Vector3(0.44f, 0.92f, 0.3f), 2, false);
+            add(root, new Vector3(0, 1.28f, 0), new Vector3(0.62f, 0.76f, 0.4f), 1, false);
+            if (v.legL != null && v.legR != null && v.legL != v.legR)
+            {
+                add(v.legL, new Vector3(0, -0.45f, 0.02f), new Vector3(0.22f, 0.94f, 0.28f), 2, false);
+                add(v.legR, new Vector3(0, -0.45f, 0.02f), new Vector3(0.22f, 0.94f, 0.28f), 2, false);
+            }
+            else add(root, new Vector3(0, 0.47f, 0), new Vector3(0.44f, 0.92f, 0.3f), 2, false);
+            // 手臂（持枪的前臂）算身体伤害，和 CS 一样
+            if (v.aim != null) add(v.aim, new Vector3(0, -0.12f, 0.16f), new Vector3(0.6f, 0.2f, 0.34f), 1, false);
+            if (showHitboxes) DebugHitboxes(v);
+        }
+        // 敌人描边：反向外壳描边，和普通模型一样做深度测试——被墙挡住就看不到（不是透视）。
+        // 敌人红色（死斗里所有人都是敌人），队友不描边（头顶有蓝色名字）。
+        public bool outlineDirty;
+        Dictionary<int, int> outlineState = new Dictionary<int, int>();
+        static Material outlineEnemy;
+        void UpdateOutlines()
+        {
+            if (!Pvp) return;
+            if (outlineEnemy == null)
+            {
+                var sh = Resources.Load<Shader>("Shaders/RiftOutline");
+                if (sh == null) return;
+                outlineEnemy = new Material(sh); outlineEnemy.SetColor("_Color", new Color(1f, 0.16f, 0.1f, 1)); outlineEnemy.SetFloat("_Width", 3.2f);
+            }
+            bool on = Binds.EnemyOutline;
+            foreach (var kv in playerObjs)
+            {
+                int want = on && kv.Key != myId && IsEnemy(kv.Key) ? 1 : 0;
+                int cur; if (!outlineDirty && outlineState.TryGetValue(kv.Key, out cur) && cur == want) continue;
+                outlineState[kv.Key] = want;
+                SetOutline(kv.Value, want == 1 ? outlineEnemy : null);
+                SetBodyLight(kv.Value, kv.Key != myId);
+            }
+            outlineDirty = false;
+        }
+        // 角色补光：每个其他玩家身上挂一盏很小的点光，让模型在阴影里、掩体后面也比背景亮一档，站着不动也认得出轮廓
+        const int BodyLayer = 9;
+        static void SetBodyLight(PlayerView v, bool on)
+        {
+            var t = v.transform.Find("bodyLight");
+            if (!on) { if (t != null) Object.Destroy(t.gameObject); return; }
+            if (t != null) return;
+            // 只照亮角色自己（第 9 层），不照到墙和地面——否则掩体后面的人会被光暴露位置
+            foreach (var tr in v.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = BodyLayer;
+            var g = new GameObject("bodyLight"); g.transform.SetParent(v.transform, false); g.transform.localPosition = new Vector3(0, 1.3f, 0.9f);
+            var l = g.AddComponent<Light>(); l.type = LightType.Point; l.range = 2.6f; l.intensity = 1.1f; l.color = new Color(1f, 0.96f, 0.9f); l.shadows = LightShadows.None;
+            l.renderMode = LightRenderMode.ForcePixel; l.cullingMask = 1 << BodyLayer;
+        }
+        static void SetOutline(PlayerView v, Material m)
+        {
+            foreach (var r in v.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (r.name == "dbg" || r.GetComponent<MeshFilter>() == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats.Length == 0 || Mats.IsFx(mats[0])) continue;
+                var keep = new List<Material>();
+                foreach (var x in mats) if (x != null && x.shader != null && x.shader.name != "RiftSquad/Outline") keep.Add(x);
+                if (m != null) keep.Add(m);
+                r.sharedMaterials = keep.ToArray();
+            }
+        }
+
+        // 调试：Ctrl+F9 显示所有玩家的命中盒（半透明）
+        public static bool showHitboxes;
+        void DebugHitboxes(PlayerView v)
+        {
+            foreach (var pp in v.GetComponentsInChildren<PlayerPart>(true))
+            {
+                if (pp.transform.Find("dbg") != null) continue;
+                var sc = pp.GetComponent<SphereCollider>(); var bc = pp.GetComponent<BoxCollider>();
+                var go = GameObject.CreatePrimitive(sc != null ? PrimitiveType.Sphere : PrimitiveType.Cube); go.name = "dbg";
+                Object.Destroy(go.GetComponent<Collider>());
+                go.transform.SetParent(pp.transform, false);
+                go.transform.localScale = sc != null ? Vector3.one * sc.radius * 2 : bc.size;
+                go.GetComponent<Renderer>().sharedMaterial = Mats.Glow(pp.zone == 0 ? new Color(1, 0.2f, 0.2f) : pp.zone == 1 ? new Color(1, 0.8f, 0.2f) : new Color(0.2f, 0.8f, 1), 0.35f);
+            }
+        }
+        void ToggleHitboxDebug()
+        {
+            showHitboxes = !showHitboxes;
+            foreach (var v in playerObjs.Values)
+            {
+                if (showHitboxes) DebugHitboxes(v);
+                else foreach (var pp in v.GetComponentsInChildren<PlayerPart>(true)) { var d = pp.transform.Find("dbg"); if (d != null) Destroy(d.gameObject); }
+            }
         }
 
         void PvpRemoteExtras(PlayerView v, PlayerState pb, float dt)
@@ -545,8 +755,7 @@ namespace RiftSquad
                         var eye = pos + Vector3.up * EyeH;
                         float d = Vector3.Distance(eye, fp);
                         if (d > 34) break;
-                        bool blocked = GameData.SegBlocked(eye.x, eye.z, fp.x, fp.z, MoveObs, Mathf.Max(eye.y, fp.y) - 0.1f) || SmokeBetween(eye, fp);
-                        if (blocked) break;
+                        if (FlashBlocked(eye, fp)) break;
                         float facing = Vector3.Dot(cam.transform.forward, (fp - eye).normalized);
                         float near = 1 - Mathf.Clamp01(d / 34);
                         float amt = facing > 0.35f ? 1.1f + 2.6f * near * Mathf.Clamp01((facing - 0.35f) / 0.5f + 0.3f) : 0.35f + 0.4f * near;
@@ -580,6 +789,33 @@ namespace RiftSquad
         {
             PlayerView v; if (playerObjs.TryGetValue(pid, out v)) return v.transform.position;
             var p = latest != null ? latest.Player(pid) : null; return p != null ? new Vector3(p.x, p.y, p.z) : pos;
+        }
+        // 闪光遮挡：用真实的场景碰撞体做射线（墙、箱子、门……），外加障碍数据和烟雾。
+        // 从爆点附近取几个采样点，只要有一条光线能直达眼睛才算被闪（爆点贴墙时也不会穿墙）。
+        bool FlashBlocked(Vector3 eye, Vector3 fp)
+        {
+            if (SmokeBetween(eye, fp)) return true;
+            var toEye = (eye - fp); float dist = toEye.magnitude; if (dist < 0.3f) return false;
+            var dir = toEye / dist;
+            var samples = new[] { fp + dir * 0.25f, fp + dir * 0.25f + Vector3.up * 0.35f };
+            foreach (var s in samples)
+            {
+                if (map != null && GameData.SegBlocked(s.x, s.z, eye.x, eye.z, MoveObs, Mathf.Min(eye.y, s.y) + 0.05f)) continue;
+                if (RayBlocked(s, eye)) continue;
+                return false;
+            }
+            return true;
+        }
+        bool RayBlocked(Vector3 a, Vector3 b)
+        {
+            var d = b - a; float len = d.magnitude; if (len < 0.01f) return false;
+            foreach (var h in Physics.RaycastAll(a, d / len, len - 0.2f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (h.collider.GetComponent<PlayerPart>() != null || h.collider.GetComponentInParent<PlayerView>() != null) continue;
+                if (h.collider.GetComponentInParent<PvpObjView>() != null) continue;
+                return true;
+            }
+            return false;
         }
         bool SmokeBetween(Vector3 a, Vector3 b)
         {

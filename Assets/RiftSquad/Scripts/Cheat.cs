@@ -1,4 +1,4 @@
-﻿// 裂隙小队 · 开发者作弊菜单（F8）：只在编辑器或开发版（Development Build）里存在，正式发布版按 F8 没有任何反应。
+﻿// 裂隙小队 · 开发者作弊菜单（F8）：编辑器、开发版，以及 TestBuild = true 的测试版里可用。发正式版时把 TestBuild 改成 false 即可关掉。
 using UnityEngine;
 
 namespace RiftSquad
@@ -7,7 +7,8 @@ namespace RiftSquad
     {
         bool cheatOpen; string cheatMsg = ""; float cheatMsgT;
         const string PRECHEAT = "rift_save_precheat";
-        public static bool DevBuild { get { return Application.isEditor || Debug.isDebugBuild; } }
+        public const bool TestBuild = true;   // 测试版开关：正式版改成 false，F8 菜单就不再出现
+        public static bool DevBuild { get { return Application.isEditor || Debug.isDebugBuild || TestBuild; } }
 
         void TickCheatKey()
         {
@@ -35,9 +36,9 @@ namespace RiftSquad
             var r = new Rect(VW - 440, 70, 410, host != null && screen == UiScreen.InGame ? 520 : 410);
             Fill(r, new Color(0.05f, 0.06f, 0.09f, 0.94f)); Fill(new Rect(r.x, r.y, r.width, 3), GameData.Hex(0xff4adf));
             float x = r.x + 20, y = r.y + 14, w = r.width - 40;
-            Label(new Rect(x, y, w, 30), "<b>开发者菜单</b>  <color=#8890a4>F8 关闭 · 仅开发版</color>", sH2); y += 42;
+            Label(new Rect(x, y, w, 30), "<b>开发者菜单 · 测试版</b>  <color=#8890a4>F8 关闭</color>", sH2); y += 42;
             Label(new Rect(x, y, w, 24), "金币 <b>" + Save.D.coins + "</b>   已拥有 " + Save.D.owned.Count + " 件", sText); y += 34;
-            if (Btn(new Rect(x, y, w, 40), "解锁全部刀 + 全部皮肤", false, true))
+            if (Btn(new Rect(x, y, w, 40), "解锁全部武器（刀）+ 全部皮肤", false, true))
             {
                 BackupBeforeCheat(); int n = 0;
                 for (int k = 0; k < Knives.All.Length; k++)

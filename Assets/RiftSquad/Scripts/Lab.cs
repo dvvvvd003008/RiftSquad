@@ -137,7 +137,7 @@ namespace RiftSquad
             for (int kn = 0; kn < Knives.All.Length; kn++)
                 for (int kind = 0; kind < 5; kind++)
                     if (LabWants("knife" + kn + "." + kind) || LabWants("knifeall") || (kind == 0 && LabWants("knifeidle")))
-                        yield return LabKnife(kn, LabWants("skin") ? 2 : 0, kind, LabWants("knifeidle") ? 1 : 8);
+                        yield return LabKnife(kn, LabWants("skin") ? 2 : 0, kind, LabWants("knife" + kn + "." + kind) ? (kind == 4 ? 12 : 8) : LabWants("knifeidle") ? 1 : 8);
             if (LabWants("ui"))
             {
                 // 商店 / 设置界面截图（临时打开 OnGUI）
@@ -161,36 +161,120 @@ namespace RiftSquad
             {
                 var C = new[] {
                     new[] { Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero },
-                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(25, 0, 0) },
-                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(25, -20, 0) },
-                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(35, -25, 15) },
-                    new[] { new Vector3(0.02f, -0.02f, -0.04f), Vector3.zero, Vector3.zero, new Vector3(25, -20, 0) },
-                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(20, -35, 10) },
-                    new[] { new Vector3(-0.03f, 0.0f, -0.02f), Vector3.zero, new Vector3(10, -10, 0), new Vector3(20, -25, 25) },
-                    new[] { Vector3.zero, Vector3.zero, Vector3.zero, new Vector3(30, -10, 35) },
-                    new[] { new Vector3(-0.05f, 0.07f, 0.0f), Vector3.zero, Vector3.zero, new Vector3(10, -15, 0) },
-                    new[] { new Vector3(-0.06f, 0.09f, -0.02f), Vector3.zero, Vector3.zero, new Vector3(30, -30, 40) },
+                    new[] { new Vector3(0.06f, -0.02f, 0), Vector3.zero, Vector3.zero, new Vector3(0, 25, 0) },
+                    new[] { new Vector3(0.06f, -0.02f, 0), Vector3.zero, Vector3.zero, new Vector3(-20, 30, 15) },
+                    new[] { new Vector3(0.08f, -0.04f, 0.02f), Vector3.zero, Vector3.zero, new Vector3(-15, 40, 25) },
+                    new[] { new Vector3(0.05f, 0, 0), Vector3.zero, Vector3.zero, new Vector3(0, 20, 30) },
+                    new[] { new Vector3(0.08f, -0.03f, 0), Vector3.zero, Vector3.zero, new Vector3(-30, 35, 0) },
+                    new[] { new Vector3(0.07f, -0.05f, 0), Vector3.zero, Vector3.zero, new Vector3(-40, 45, 20) },
                 };
                 for (int c = 0; c < C.Length; c++)
                 {
                     labRp = C[c][0]; labRr = C[c][1]; labAr = C[c][2]; labHr = C[c][3];
-                    foreach (int kn in (c == 0 ? new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 } : new[] { 0, 2, 6, 8 })) { yield return LabKnife(kn, 0, 0, 1); }
+                    foreach (int kn in new[] { 2, 3 }) { yield return LabKnife(kn, 0, 0, 1); }
                     foreach (var f in Directory.GetFiles(labDir, "k*_0_00.png")) File.Move(f, Path.Combine(labDir, "g" + c + "_" + Path.GetFileName(f)));
+                }                labRp = labRr = labAr = labHr = Vector3.zero;
+            }
+            if (LabWants("hands"))
+            {
+                // 手部特写：握刀拳（刀柄沿 z）、握枪右手（握把沿 y）、托护木左手；每个从三个角度拍
+                var root = new GameObject("handLab").transform; root.position = LAB + new Vector3(0, 1.6f, 0);
+                var mat = Mats.Lit(new Color(0.8f, 0.3f, 0.2f), Color.black, 0, 0.3f, 0.3f);
+                var items = new List<Transform>();
+                var a = new GameObject("fist").transform; a.SetParent(root, false); a.localPosition = new Vector3(-0.22f, 0, 0);
+                Fist(a, Vector3.zero, 1, 0); Models.CylZ(a, 0.016f, 0.13f, 0, 0, 0.0f, mat); items.Add(a);
+                var b = new GameObject("grip").transform; b.SetParent(root, false); b.localPosition = new Vector3(0, 0, 0);
+                Models.HandGrip(b, Vector3.zero, 0, 0, false); Models.Cyl(b, 0.016f, 0.12f, 0.005f, -0.03f, 0.04f, mat); items.Add(b);
+                var c = new GameObject("support").transform; c.SetParent(root, false); c.localPosition = new Vector3(0.22f, 0, 0);
+                Models.HandSupport(c, Vector3.zero, 0, false, false); Models.CylZ(c, 0.045f, 0.16f, -0.003f, -0.01f, 0, mat); items.Add(c);
+                var views = new[] { new Vector3(-0.35f, 0.12f, 0.2f), new Vector3(0.35f, 0.12f, 0.1f), new Vector3(0, 0.1f, 0.4f), new Vector3(0.05f, 0.35f, -0.05f) };
+                for (int i = 0; i < items.Count; i++)
+                    for (int vi = 0; vi < views.Length; vi++)
+                    {
+                        var c0 = items[i].position; cam.transform.position = c0 + views[vi]; cam.transform.LookAt(c0); cam.fieldOfView = 40;
+                        yield return LabFrames(2); yield return Shot("hand" + i + "_v" + vi);
+                    }
+                Destroy(root.gameObject);
+            }
+            if (LabWants("heads"))
+            {
+                // 头部特写：3/4 正面 + 正侧面
+                for (int i = 0; i < 5; i++)
+                {
+                    var v0 = Models.Player(i, "head" + i); v0.transform.position = LAB;
+                    float t = 0; for (int f = 0; f < 4; f++) { t += 0.05f; Models.AnimatePlayer(v0, 0, 0.05f, t); yield return null; }
+                    var hp = v0.head.position - LAB;
+                    foreach (var yaw in new[] { 150f, 90f })
+                    {
+                        v0.inner.localRotation = Quaternion.Euler(0, yaw, 0); yield return LabFrames(2);
+                        LabCam(hp + new Vector3(0, 0.05f, -1.1f), hp, 32);
+                        yield return Shot("h" + i + "_" + (int)yaw);
+                    }
+                    Destroy(v0.gameObject);
                 }
-                labRp = labRr = labAr = labHr = Vector3.zero;
+            }
+            if (LabWants("enemies"))
+            {
+                // 小怪逐个特写（3/4 前侧 + 侧面）
+                foreach (int ty in new[] { 0, 1, 2, 3, 4, 8, 9, 10 })
+                {
+                    var ev = Models.Enemy(9000 + ty, ty, false); ev.transform.position = LAB + new Vector3(0, ty == 3 ? 1.4f : 0, 0); ev.transform.rotation = Quaternion.identity;
+                    float sz = ty == 4 ? 2.6f : ty == 8 || ty == 9 || ty == 1 ? 2.0f : 1.4f;
+                    foreach (var vw in new[] { new Vector3(1.1f, 0.6f, 2.2f), new Vector3(2.6f, 0.4f, 0.2f) })
+                    { cam.transform.position = ev.transform.position + Vector3.up * sz * 0.45f + vw * sz; cam.transform.LookAt(ev.transform.position + Vector3.up * sz * 0.4f); cam.fieldOfView = 40; yield return LabFrames(3); yield return Shot("en" + ty + "_" + (vw.x > 2 ? "side" : "front")); }
+                    Destroy(ev.gameObject);
+                }
+            }
+            if (LabWants("thumbgrid"))
+            {
+                Models.LabThumb = true;
+                var root = new GameObject("thumbLab").transform; root.position = LAB + new Vector3(0, 1.6f, 0);
+                var mat = Mats.Lit(new Color(0.8f, 0.3f, 0.2f), Color.black, 0, 0.3f, 0.3f);
+                var T = new[] { new Vector3(-6, -60, 90), new Vector3(6, -60, 90), new Vector3(-6, -60, -90), new Vector3(-6, 60, 90), new Vector3(30, -50, 90), new Vector3(-40, -70, 60) };
+                for (int i = 0; i < T.Length; i++)
+                {
+                    var a = new GameObject("fist" + i).transform; a.SetParent(root, false); a.localPosition = new Vector3(-0.5f + i * 0.2f, 0, 0);
+                    Fist(a, Vector3.zero, 1, 0); Models.CylZ(a, 0.016f, 0.13f, 0, 0, 0.0f, mat);
+                    var hb = a.GetComponentInChildren<HandBones>(); var p = HandPose.Fist; p.thumbBase = T[i]; hb.Pose(p);
+                }
+                Models.LabThumb = false;
+                foreach (var vw in new[] { new Vector3(0, 0.05f, 0.9f), new Vector3(0, 0.05f, -0.9f), new Vector3(0, 0.9f, 0.05f) })
+                { cam.transform.position = root.position + vw; cam.transform.LookAt(root.position); cam.fieldOfView = 40; yield return LabFrames(2); yield return Shot("thumb_" + vw.z.ToString("0.0") + "_" + vw.y.ToString("0.0")); }
+                Destroy(root.gameObject);
+            }
+            if (LabWants("gripgrid"))
+            {
+                // 每行：刀 id、握持轴偏移、位置偏移、爪子刀底座角度
+                var G = new[] {
+                    new[] { new Vector3(8, 0, 0), Vector3.zero, new Vector3(-0.08f, 0.05f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(8, 0, 0), new Vector3(0.4f, 0.1f, 0.4f), new Vector3(-0.08f, 0.05f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(8, 0, 0), new Vector3(0.5f, 0.35f, 0.5f), new Vector3(-0.08f, 0.05f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(8, 0, 0), new Vector3(0.6f, 0.0f, 0.7f), new Vector3(-0.05f, 0.05f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(8, 0, 0), new Vector3(0.3f, 0.5f, 0.2f), new Vector3(-0.05f, 0.03f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(8, 0, 0), new Vector3(0.7f, 0.3f, 0.3f), new Vector3(-0.05f, 0.03f, 0), new Vector3(0, 180, 0) },
+                    new[] { new Vector3(4, 0, 0), new Vector3(-0.25f, 0, 0), new Vector3(0.08f, 0, 0), Vector3.zero },
+                    new[] { new Vector3(4, 0, 0), new Vector3(-0.4f, 0, 0.1f), new Vector3(0.1f, -0.02f, 0), Vector3.zero },
+                    new[] { new Vector3(4, 0, 0), new Vector3(-0.3f, -0.15f, 0.25f), new Vector3(0.12f, -0.05f, 0), Vector3.zero },
+                    new[] { new Vector3(4, 0, 0), new Vector3(-0.5f, 0.1f, 0.3f), new Vector3(0.14f, -0.04f, 0.02f), Vector3.zero },
+                    new[] { new Vector3(4, 0, 0), new Vector3(-0.5f, 0.1f, 0.3f), new Vector3(0.14f, -0.04f, 0.02f), Vector3.zero },
+                };
+                for (int c = 0; c < G.Length; c++)
+                {
+                    int kn = (int)G[c][0].x; labGrip = G[c][1]; labRp = G[c][2];
+                    if (kn == 8) karaBase1 = G[c][3];
+                    yield return LabKnife(kn, 0, 0, 1);
+                    foreach (var f in Directory.GetFiles(labDir, "k" + kn + "_0_00.png")) File.Move(f, Path.Combine(labDir, "gg" + c.ToString("00") + "_k" + kn + ".png"));
+                }
+                labGrip = labRp = Vector3.zero; karaBase1 = new Vector3(0, 180, 0);
             }
             if (LabWants("karagrid"))
             {
                 var B = new[] {
                     new[] { new Vector3(0, 180, 0), Vector3.zero },
-                    new[] { new Vector3(118, 0, 0), new Vector3(0, 0, 180) },
-                    new[] { new Vector3(150, 0, 0), new Vector3(0, 0, 180) },
                     new[] { new Vector3(0, 180, 0), new Vector3(0, 0, 180) },
-                    new[] { new Vector3(-150, 0, 0), Vector3.zero },
-                    new[] { new Vector3(160, 180, 0), Vector3.zero },
                 };
-                var P = new[] { new[] { Vector3.zero, Vector3.zero }, new[] { new Vector3(-0.05f, 0.07f, 0), new Vector3(10, -15, 0) }, new[] { new Vector3(-0.04f, 0.05f, 0), new Vector3(-30, -20, 30) } };
-                for (int b = 0; b < B.Length; b++)
+                var P = new[] { new[] { Vector3.zero, Vector3.zero }, new[] { Vector3.zero, new Vector3(60, 0, 0) }, new[] { Vector3.zero, new Vector3(85, 0, 20) }, new[] { Vector3.zero, new Vector3(-60, 0, 0) }, new[] { new Vector3(0.02f, 0.03f, 0), new Vector3(70, 20, -20) } };
+                karaRingAt = new Vector3(0.01f, -0.03f, 0.03f);                for (int b = 0; b < B.Length; b++)
                     for (int p = 0; p < P.Length; p++)
                     {
                         karaBase1 = B[b][0]; karaBase2 = B[b][1]; labRp = P[p][0]; labHr = P[p][1];
@@ -303,6 +387,14 @@ namespace RiftSquad
                     yield return LabFrames(2);
                     yield return Shot("v0" + i + "_hip");
                     Destroy(r.gameObject);
+                    var s = Models.ViewModel(i, false);
+                    s.transform.position = LAB + new Vector3(0, 1.2f, 0); s.transform.rotation = Quaternion.Euler(0, -90, 0);
+                    LabCam(new Vector3(0.0f, 1.25f, -1.25f), new Vector3(0, 1.2f, 0), 40);
+                    yield return LabFrames(2); yield return Shot("v0" + i + "_side");
+                    LabCam(new Vector3(0.0f, 2.6f, -0.01f), new Vector3(0, 1.2f, 0), 40);
+                    yield return LabFrames(2); yield return Shot("v0" + i + "_top");
+                    Destroy(s.gameObject);
+                    LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
                 }
             }
             yield return LabExtra();

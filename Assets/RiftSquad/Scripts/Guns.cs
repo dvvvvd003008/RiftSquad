@@ -50,7 +50,7 @@ namespace RiftSquad
                         Box(G, 0.032f, 0.01f, 0.52f, 0, 0.077f, 0.22f, mid);
                         for (int i = 0; i < 16; i++) Box(G, 0.036f, 0.008f, 0.012f, 0, 0.085f, -0.02f + i * 0.032f, dark);
                         // 护木（八角 + 散热孔 + 灯带）
-                        Mesh(G, MeshGen.Prism(8, 0.05f, 0.34f), new Vector3(0, 0.022f, 0.43f), poly).localRotation = Quaternion.Euler(90, 0, 22.5f);
+                        Mesh(G, MeshGen.Prism(8, 0.05f, 0.34f), new Vector3(0, 0.022f, 0.43f), poly).localRotation = Quaternion.Euler(90, 0, 0) * Quaternion.Euler(0, 22.5f, 0);   // 先立起来再绕自身轴转半格（原来 ZXY 顺序让护木歪向一侧）
                         foreach (int s in new[] { -1, 1 })
                         {
                             for (int i = 0; i < 5; i++) Box(G, 0.006f, 0.018f, 0.04f, s * 0.047f, 0.022f, 0.32f + i * 0.055f, dark);
@@ -257,7 +257,7 @@ namespace RiftSquad
         {
             var c = GameData.Chars[cid];
             glove = MetalSurf(GameData.Hex(0x3a3e48), 0.3f, 0.45f, Color.black);
-            plate = MetalSurf(GameData.Hex(0x8e939e), 0.85f, 0.68f, Color.black);
+            plate = MetalSurf(GameData.Hex(0x5d626d), 0.7f, 0.5f, Color.black);   // 护甲压暗、降低光泽：手是配角，别比刀还亮
             sleeve = MetalSurf(GameData.Hex(0x2a2d36), 0.3f, 0.45f, Color.black);
             accent = Paint(c.color, 0.55f);
             glow = Mats.Glow(c.color, 1, true, 2f);
@@ -271,37 +271,38 @@ namespace RiftSquad
             Limb(h, b, b + dir2.normalized * l2, th * 0.92f, th * 0.92f, m);
         }
 
+        public static Vector3 HandGripAt = new Vector3(0.034f, -0.018f, 0.0f), HandPistolLAt = new Vector3(-0.05f, -0.035f, -0.012f), HandSupportAt = new Vector3(-0.012f, -0.04f, 0.0f), HandSupportRot = new Vector3(-12, 90, 90);
         // 右手：握住握把。手背朝右（+x），四指从握把前方绕到左侧，拇指搭在左侧上方，食指伸向扳机
         public static Transform HandGrip(Transform parent, Vector3 at, float ang, int cid, bool withArm = true)
         {
             Material glove, plate, sleeve, accent, glow; HandMats(cid, out glove, out plate, out sleeve, out accent, out glow);
             var h = new GameObject("handR").transform; h.SetParent(parent, false); h.localPosition = at; h.localRotation = Quaternion.Euler(ang, 0, 0);
-            Box(h, 0.03f, 0.1f, 0.085f, 0.043f, -0.005f, -0.005f, glove);                // 手背
-            Box(h, 0.012f, 0.07f, 0.06f, 0.062f, 0.0f, 0.0f, plate);                     // 手背装甲
-            Box(h, 0.006f, 0.045f, 0.01f, 0.069f, 0.0f, 0.015f, glow);
-            for (int i = 0; i < 3; i++)
-            {
-                float y = -0.014f - i * 0.026f;
-                Finger(h, new Vector3(0.03f, y, 0.03f), new Vector3(-0.2f, 0, 1), new Vector3(-1, 0, -0.35f), 0.03f, 0.055f, 0.022f, glove);
-                Box(h, 0.014f, 0.016f, 0.016f, 0.042f, y, 0.036f, plate);               // 指节护甲
-            }
-            Finger(h, new Vector3(0.025f, 0.03f, 0.03f), new Vector3(-0.15f, -0.1f, 1), new Vector3(-0.4f, -0.5f, 1), 0.03f, 0.03f, 0.02f, glove); // 食指
-            Finger(h, new Vector3(-0.02f, 0.03f, -0.02f), new Vector3(-0.6f, 0.4f, 1), new Vector3(0, 0.1f, 1), 0.03f, 0.035f, 0.024f, glove); // 拇指
-            Box(h, 0.08f, 0.085f, 0.05f, 0.022f, -0.03f, -0.065f, plate);                // 护腕
-            Box(h, 0.006f, 0.05f, 0.036f, 0.064f, -0.03f, -0.065f, accent);
+            // 手：有关节的手指（三节指骨）+ 对掌拇指 + 独立腕关节（见 Hands.cs）。食指搭在扳机上，其余三指绕过握把
+            BuildHand(h, HandGripAt, Quaternion.identity, 1, cid, HandPose.Trigger);
             if (withArm)
             {
-                var wrist = new Vector3(0.025f, -0.035f, -0.08f);
-                var elbow = new Vector3(0.12f, -0.27f, -0.6f);
-                Limb(h, wrist, elbow, 0.095f, 0.09f, sleeve);
-                Limb(h, wrist + new Vector3(0.012f, 0.032f, -0.05f), Vector3.Lerp(wrist, elbow, 0.62f) + new Vector3(0.012f, 0.037f, 0), 0.035f, 0.02f, accent);
-                Limb(h, wrist + new Vector3(0.052f, 0.0f, -0.04f), Vector3.Lerp(wrist, elbow, 0.5f) + new Vector3(0.052f, 0, 0), 0.012f, 0.05f, plate);
-                Limb(h, wrist + new Vector3(0.058f, 0.0f, -0.06f), Vector3.Lerp(wrist, elbow, 0.4f) + new Vector3(0.058f, 0, 0), 0.006f, 0.012f, glow);
+                Forearm(h, HandGripAt + new Vector3(0.002f, 0, -0.085f), new Vector3(0.2f, -0.3f, -0.5f), 1, sleeve, plate, accent, glow);   // 肘往外下方张开，前臂斜着伸进画面（不再两根竖管并排）
             }
             return h;
         }
 
-        // 左手：贴在护木左侧（镜头这一侧），手背和护腕朝向镜头，拇指压在护木上方，四指从下方绕到右侧
+        // 前臂：锥形护袖（腕细肘粗）+ 外侧分段护甲 + 灯条，从护腕后面接出去，和手是两个部件
+        static void Forearm(Transform h, Vector3 wrist, Vector3 elbow, int side, Material sleeve, Material plate, Material accent, Material glow)
+        {
+            var b = new KM.B(4); float s = side;
+            var dir = (elbow - wrist).normalized; var side3 = Vector3.Cross(Vector3.up, dir).normalized * -s; if (side3.sqrMagnitude < 0.01f) side3 = Vector3.right * s;
+            var up3 = Vector3.Cross(dir, side3).normalized * s;
+            KM.Tube(b, 0, wrist, elbow, 0.027f, 0.037f, 0.9f, 16);
+            for (int k = 0; k < 3; k++)
+            {
+                float u0 = 0.12f + k * 0.26f, u1 = u0 + 0.22f;
+                KM.Tube(b, 1, Vector3.Lerp(wrist, elbow, u0) + side3 * 0.024f + up3 * 0.012f, Vector3.Lerp(wrist, elbow, u1) + side3 * (0.026f + k * 0.003f) + up3 * 0.014f, 0.017f + k * 0.002f, 0.019f + k * 0.002f, 1.5f, 10);
+            }
+            KM.Capsule(b, 2, Vector3.Lerp(wrist, elbow, 0.1f) + up3 * 0.03f, Vector3.Lerp(wrist, elbow, 0.75f) + up3 * 0.04f, 0.006f, 8);
+            KM.Capsule(b, 3, Vector3.Lerp(wrist, elbow, 0.15f) + side3 * 0.044f + up3 * 0.012f, Vector3.Lerp(wrist, elbow, 0.6f) + side3 * 0.047f + up3 * 0.014f, 0.0022f, 6);
+            KM.Obj(h, "forearm", b, new[] { sleeve, plate, accent, glow });
+        }
+        // 左手：掌心朝上托住护木，四指绕到右侧，拇指沿护木左侧朝前
         public static Transform HandSupport(Transform parent, Vector3 at, int cid, bool pistol, bool withArm = true)
         {
             Material glove, plate, sleeve, accent, glow; HandMats(cid, out glove, out plate, out sleeve, out accent, out glow);
@@ -311,36 +312,16 @@ namespace RiftSquad
             {
                 // 双手持枪：左手包住右手，手背在左侧
                 h.localRotation = Quaternion.Euler(12, 0, 0);
-                Box(h, 0.032f, 0.085f, 0.085f, -0.052f, -0.01f, 0.0f, glove);
-                Box(h, 0.012f, 0.06f, 0.06f, -0.07f, -0.01f, 0.0f, plate);
-                for (int i = 0; i < 3; i++) Finger(h, new Vector3(-0.04f, -0.03f - i * 0.022f, 0.035f), new Vector3(0.3f, 0, 1), new Vector3(1, 0, -0.2f), 0.025f, 0.06f, 0.02f, glove);
-                Finger(h, new Vector3(-0.035f, 0.03f, 0.0f), new Vector3(0.2f, 0.3f, 1), new Vector3(0, 0, 1), 0.03f, 0.03f, 0.022f, glove);
-                Box(h, 0.075f, 0.08f, 0.05f, -0.045f, -0.03f, -0.065f, plate);
-                Box(h, 0.006f, 0.05f, 0.036f, -0.085f, -0.03f, -0.065f, accent);
-                wrist = new Vector3(-0.045f, -0.035f, -0.09f); elbow = new Vector3(-0.22f, -0.28f, -0.5f);
+                BuildHand(h, HandPistolLAt, Quaternion.identity, -1, cid, HandPose.Fist);
+                wrist = HandPistolLAt + new Vector3(-0.002f, 0, -0.085f); elbow = new Vector3(-0.3f, -0.3f, -0.42f);
             }
             else
             {
-                Box(h, 0.032f, 0.075f, 0.1f, -0.06f, -0.005f, 0, glove);                 // 手掌贴左侧
-                Box(h, 0.014f, 0.06f, 0.075f, -0.078f, -0.005f, 0, plate);               // 手背装甲
-                Box(h, 0.006f, 0.012f, 0.06f, -0.086f, 0.012f, 0, glow);
-                for (int i = 0; i < 4; i++)
-                {
-                    float z = -0.034f + i * 0.023f;
-                    Finger(h, new Vector3(-0.05f, -0.04f, z), new Vector3(1, -0.4f, 0), new Vector3(0.5f, 1, 0), 0.06f, 0.035f, 0.02f, glove); // 从下面绕到右侧
-                }
-                Finger(h, new Vector3(-0.055f, 0.03f, -0.03f), new Vector3(0.6f, 0.6f, 0.5f), new Vector3(0.2f, 0, 1), 0.035f, 0.04f, 0.022f, glove); // 拇指压在上方
-                Box(h, 0.08f, 0.082f, 0.055f, -0.05f, -0.03f, -0.075f, plate);           // 护腕
-                Box(h, 0.006f, 0.05f, 0.04f, -0.092f, -0.03f, -0.075f, accent);
-                wrist = new Vector3(-0.055f, -0.035f, -0.095f); elbow = new Vector3(-0.28f, -0.3f, -0.42f);
+                // 掌心朝上托住护木：手指朝右从底下绕上右侧，拇指沿护木朝前，手腕在左后下方（前臂从左下角伸进画面）
+                BuildHand(h, HandSupportAt, Quaternion.Euler(HandSupportRot), -1, cid, HandPose.Support);
+                wrist = HandSupportAt + Quaternion.Euler(HandSupportRot) * new Vector3(-0.002f, 0, -0.085f); elbow = new Vector3(-0.28f, -0.3f, -0.42f);
             }
-            if (withArm)
-            {
-                Limb(h, wrist, elbow, 0.092f, 0.088f, sleeve);
-                Limb(h, wrist + new Vector3(-0.01f, 0.032f, -0.05f), Vector3.Lerp(wrist, elbow, 0.6f) + new Vector3(-0.01f, 0.037f, 0), 0.035f, 0.02f, accent);
-                Limb(h, wrist + new Vector3(-0.05f, 0.0f, -0.04f), Vector3.Lerp(wrist, elbow, 0.5f) + new Vector3(-0.05f, 0, 0), 0.012f, 0.05f, plate);
-                Limb(h, wrist + new Vector3(-0.056f, 0.0f, -0.06f), Vector3.Lerp(wrist, elbow, 0.4f) + new Vector3(-0.056f, 0, 0), 0.006f, 0.012f, glow);
-            }
+            if (withArm) Forearm(h, wrist, elbow, -1, sleeve, plate, accent, glow);
             return h;
         }
         static void BuildHands(GunRig rig, CharDef c, float gripAng)

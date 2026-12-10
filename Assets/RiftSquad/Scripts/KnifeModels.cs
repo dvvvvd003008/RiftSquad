@@ -68,9 +68,9 @@ namespace RiftSquad
             var kp = g.AddComponent<KnifeParts>(); kp.id = id; kp.skin = skin;
             bool gl = sk.glow > 0;
             var M = new Material[9];
-            M[MB] = knifeSteel("kB" + skin, sk.blade, sk.metal, sk.smooth, gl ? sk.edge * 0.05f : Color.black);
-            M[MV] = knifeSteel("kV" + skin, Color.Lerp(sk.blade, Color.white, 0.38f), Mathf.Min(1, sk.metal + 0.05f), Mathf.Min(0.96f, sk.smooth + 0.12f), Color.black);
-            M[ML] = gl ? Mats.Glow(sk.edge, 1, true, sk.glow) : Mats.Lit(Color.Lerp(sk.blade, Color.white, 0.85f), Color.black, 0, 1, 0.98f);
+            M[MB] = knifeSteel("kB" + skin, sk.blade, sk.metal, Mathf.Min(0.8f, sk.smooth), gl ? sk.edge * 0.05f : Color.black);
+            M[MV] = knifeSteel("kV" + skin, Color.Lerp(sk.blade, Color.white, 0.38f), Mathf.Min(1, sk.metal + 0.05f), Mathf.Min(0.84f, sk.smooth + 0.05f), Color.black);
+            M[ML] = gl ? Mats.Glow(sk.edge, 1, true, sk.glow) : Mats.Lit(Color.Lerp(sk.blade, Color.white, 0.5f), Color.black, 0, 0.9f, 0.8f);   // 刃口：亮但不再是镜面（之前对着天空会整片发白）
             M[MF] = Mats.Lit(Color.Lerp(sk.blade, Color.black, 0.5f), gl ? sk.edge : Color.black, gl ? 0.1f : 0, sk.metal, sk.smooth * 0.85f);
             {
                 Texture2D a, n; Tex.G10(out a, out n);

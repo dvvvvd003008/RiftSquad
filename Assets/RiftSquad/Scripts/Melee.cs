@@ -10,13 +10,13 @@ namespace RiftSquad
     // 一个姿态：rp/rr = 整体偏移/旋转，ar/hr = 右前臂/右手腕，al/hl = 左前臂/左手腕，lv = 左手可见度，x = 部件参数（蝴蝶刀柄 / 弹簧刀 / 刀身自转）
     public struct MP
     {
-        public Vector3 rp, rr, ar, hr, al, hl; public float lv, x, y;
+        public Vector3 rp, rr, ar, hr, al, hl, lp; public float lv, x, y;
         public static MP Lerp(MP a, MP b, float t)
         {
             return new MP
             {
                 rp = Vector3.LerpUnclamped(a.rp, b.rp, t), rr = Vector3.LerpUnclamped(a.rr, b.rr, t), ar = Vector3.LerpUnclamped(a.ar, b.ar, t), hr = Vector3.LerpUnclamped(a.hr, b.hr, t),
-                al = Vector3.LerpUnclamped(a.al, b.al, t), hl = Vector3.LerpUnclamped(a.hl, b.hl, t), lv = Mathf.LerpUnclamped(a.lv, b.lv, t), x = Mathf.LerpUnclamped(a.x, b.x, t), y = Mathf.LerpUnclamped(a.y, b.y, t)
+                al = Vector3.LerpUnclamped(a.al, b.al, t), hl = Vector3.LerpUnclamped(a.hl, b.hl, t), lp = Vector3.LerpUnclamped(a.lp, b.lp, t), lv = Mathf.LerpUnclamped(a.lv, b.lv, t), x = Mathf.LerpUnclamped(a.x, b.x, t), y = Mathf.LerpUnclamped(a.y, b.y, t)
             };
         }
     }
@@ -24,7 +24,8 @@ namespace RiftSquad
 
     public class MeleeRig : MonoBehaviour
     {
-        public Transform armR, handR, armL, handL; public KnifeParts k1, k2; public TrailRenderer tr1, tr2; public int knife, skin;
+        public Transform armR, handR, armL, handL, foreR, foreL; public KnifeParts k1, k2; public TrailRenderer tr1, tr2; public int knife, skin;
+        public Vector3 k1Pos, k2Pos; public Quaternion k1Rot = Quaternion.identity, k2Rot = Quaternion.identity;
     }
 
     public partial class Game
@@ -114,24 +115,8 @@ namespace RiftSquad
         {
             Material glove, plate, sleeve, accent, glow; Models.HandMats(cid, out glove, out plate, out sleeve, out accent, out glow);
             var h = new GameObject(side > 0 ? "handR" : "handL").transform; h.SetParent(parent, false); h.localPosition = at;
-            // 圆润的装甲手套：圆角手背 + 三节胶囊手指绕过刀柄 + 拇指压在上方 + 车削护腕
-            var b = new KM.B(4); float s = side;
-            KM.Extrude(b, 0, 0, KM.RoundRect(0.084f, 0.058f, 0.016f), 0.022f, 0.006f, new Vector3(0.03f * s, 0.002f, -0.006f), Quaternion.identity);
-            KM.Extrude(b, 1, 1, KM.RoundRect(0.064f, 0.042f, 0.013f), 0.008f, 0.0026f, new Vector3(0.042f * s, 0.004f, -0.006f), Quaternion.identity);
-            KM.Extrude(b, 3, 3, KM.RoundRect(0.03f, 0.0035f, 0.0017f), 0.003f, 0.0006f, new Vector3(0.0465f * s, 0.004f, 0.008f), Quaternion.Euler(0, 0, 90));
-            for (int i = 0; i < 4; i++)
-            {
-                float z = 0.029f - i * 0.0195f, r = i == 3 ? 0.0078f : 0.0089f;
-                var k0 = new Vector3(0.032f * s, -0.016f, z); var k1 = new Vector3(0.012f * s, -0.03f, z);
-                var k2 = new Vector3(-0.013f * s, -0.026f, z); var k3 = new Vector3(-0.024f * s, -0.006f, z + 0.002f);
-                KM.Capsule(b, 0, k0, k1, r); KM.Capsule(b, 0, k1, k2, r * 0.95f); KM.Capsule(b, 0, k2, k3, r * 0.88f);
-                KM.Capsule(b, 1, k0 + new Vector3(0.006f * s, -0.004f, 0), (k0 + k1) / 2 + new Vector3(0.004f * s, -0.008f, 0), r * 0.62f, 8);   // 指节甲
-            }
-            KM.Capsule(b, 0, new Vector3(0.018f * s, 0.02f, -0.03f), new Vector3(-0.004f * s, 0.026f, 0.004f), 0.0098f);
-            KM.Capsule(b, 0, new Vector3(-0.004f * s, 0.026f, 0.004f), new Vector3(-0.012f * s, 0.022f, 0.026f), 0.0088f);
-            KM.Lathe(b, 1, KM.Prof(-0.094f, 0.031f, -0.088f, 0.0365f, -0.056f, 0.0375f, -0.048f, 0.033f), 18, new Vector3(0.01f * s, -0.004f, 0), Quaternion.identity, 0.92f, 1);
-            KM.Lathe(b, 2, KM.Prof(-0.078f, 0.0378f, -0.075f, 0.0388f, -0.068f, 0.0388f, -0.065f, 0.0378f), 18, new Vector3(0.01f * s, -0.004f, 0), Quaternion.identity, 0.92f, 1, false);
-            KM.Obj(h, "glove", b, new[] { glove, plate, accent, glow });
+            // 有关节的手（三节指骨 + 对掌拇指 + 独立腕关节，见 Hands.cs）：手指朝 -y 伸出、绕过沿 z 的刀柄，掌根 / 手腕朝 +y
+            Models.BuildHand(h, new Vector3(0.029f * side, 0.04f, -0.002f), Quaternion.Euler(90, 0, 0), side, cid, HandPose.Fist);
             return h;
         }
 
@@ -146,14 +131,16 @@ namespace RiftSquad
                 a.localPosition = side > 0 ? Vector3.zero : new Vector3(-0.44f, 0, 0);
                 var w = new Vector3(-0.02f * side, 0.16f, 0.32f);
                 var wr = w + new Vector3(0, 0, -0.09f);
-                var fb = new KM.B(4); var a0 = new Vector3(0, -0.03f, -0.12f);
-                KM.Tube(fb, 0, a0, wr, 0.036f, 0.029f, 0.92f);                                                                                   // 前臂（锥管）
-                KM.Tube(fb, 1, a0 + new Vector3(0.014f * side, 0.022f, 0.03f), Vector3.Lerp(a0, wr, 0.82f) + new Vector3(0.012f * side, 0.02f, 0), 0.016f, 0.012f, 1.6f, 12);   // 外侧护甲
-                KM.Capsule(fb, 2, a0 + new Vector3(0.03f * side, 0.0f, 0.05f), Vector3.Lerp(a0, wr, 0.72f) + new Vector3(0.027f * side, 0.0f, 0), 0.0035f, 8);
-                KM.Capsule(fb, 3, a0 + new Vector3(0.033f * side, -0.006f, 0.06f), Vector3.Lerp(a0, wr, 0.6f) + new Vector3(0.03f * side, -0.006f, 0), 0.0016f, 6);
-                KM.Obj(a, "forearm", fb, new[] { sleeve, plate, accent, glow });
+                // 前臂：单独的物体，每帧从手腕（掌根）连到画面外的肘部（见 UpdateForearm），长度沿 +z 0→ForeLen
+                var fo = new GameObject(side > 0 ? "foreR" : "foreL").transform; fo.SetParent(g.transform, false);
+                var fb = new KM.B(4); float L0 = ForeLen; var e0 = new Vector3(0, 0, L0); var w0 = Vector3.zero;
+                KM.Tube(fb, 0, e0, w0, 0.037f, 0.028f, 0.92f);                                                                                     // 前臂（锥管，肘粗腕细）
+                KM.Tube(fb, 1, e0 + new Vector3(0.016f * side, 0.012f, -0.05f), Vector3.Lerp(e0, w0, 0.8f) + new Vector3(0.013f * side, 0.01f, 0), 0.016f, 0.012f, 1.6f, 12);   // 外侧护甲
+                KM.Capsule(fb, 2, e0 + new Vector3(0.032f * side, 0, -0.07f), Vector3.Lerp(e0, w0, 0.72f) + new Vector3(0.028f * side, 0, 0), 0.0035f, 8);
+                KM.Capsule(fb, 3, e0 + new Vector3(0.035f * side, -0.006f, -0.08f), Vector3.Lerp(e0, w0, 0.6f) + new Vector3(0.031f * side, -0.006f, 0), 0.0016f, 6);
+                KM.Obj(fo, "forearm", fb, new[] { sleeve, plate, accent, glow });
                 var h = Fist(a, w, side, cid);
-                if (side > 0) { r.armR = a; r.handR = h; } else { r.armL = a; r.handL = h; }
+                if (side > 0) { r.armR = a; r.handR = h; r.foreR = fo; } else { r.armL = a; r.handL = h; r.foreL = fo; }
                 return h;
             };
             var hr = Arm(1); var hl = Arm(-1);
@@ -161,9 +148,10 @@ namespace RiftSquad
             if (def.reverse) r.k1.transform.localRotation = Quaternion.Euler(118, 0, 0);
             if (def.dual)
             {
-                r.k2 = Models.Knife(k, sk); r.k2.transform.SetParent(hl, false);
-                r.k2.transform.localRotation = Quaternion.Euler(118, 0, 0);   // 左手反握：刃从小指侧朝下
+                r.k2 = Models.Knife(k, sk); r.k2.transform.SetParent(hl, false);   // 双刀：两只手都正握（参考视频：两把刀在画面下方交叉成 X）
             }
+            r.k1Pos = r.k1.transform.localPosition; r.k1Rot = r.k1.transform.localRotation;
+            if (r.k2 != null) { r.k2Pos = r.k2.transform.localPosition; r.k2Rot = r.k2.transform.localRotation; }
             r.tr1 = AddTrail(r.k1, sk); if (r.k2 != null) r.tr2 = AddTrail(r.k2, sk);
             foreach (var rr in g.GetComponentsInChildren<Renderer>(true)) { rr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; rr.receiveShadows = false; }
             return r;
@@ -186,7 +174,7 @@ namespace RiftSquad
         void TryMelee(float dt)
         {
             meleeCd -= dt;
-            if (slot != 1 || !Alive || !CanAct || drawT < drawDur * 0.7f) { triggerPulled = false; return; }
+            if (slot != 1 || !Alive || !CanAct || drawT < drawDur * 0.7f || utilHold >= 0) { triggerPulled = false; return; }
             var k = MyKnife;
             bool light = triggerPulled || (mouseDown && meleeCd <= 0);
             bool heavy = Binds.Held(Act.Aim) || autoAds || (autoMode && autoFire && meleeHeavyBot);
@@ -197,7 +185,7 @@ namespace RiftSquad
             var a = heavy ? k.heavy : k.light;
             swingDur = a.interval; meleeCd = a.interval; swingT = 0; swingHit = false; botSwings++;
             swingHitAt = heavy ? 0.45f : 0.32f;
-            if (!heavy) swingVar = 1 - swingVar;
+            if (!heavy) swingVar = (swingVar + 1) % (k.id == 1 ? 3 : 2);
             Sfx.Play(k.id == 3 ? "saberSwing" : heavy ? "knifeHeavy" : "knifeSwing", 0.7f);
         }
 
@@ -256,8 +244,79 @@ namespace RiftSquad
         // 摄影棚试姿势用：叠加在所有刀的待机姿势上
         public static Vector3 labRp, labRr, labAr, labHr;
         public static Vector3 karaIdleRp = Vector3.zero, karaIdleHr = Vector3.zero;
-        public static Vector3 karaBase1 = new Vector3(160, 180, 0), karaBase2 = Vector3.zero, karaRingAt = new Vector3(0, 0.0f, 0.035f);
+        public static Vector3 karaBase1 = new Vector3(0, 180, 0), karaBase2 = Vector3.zero, karaRingAt = new Vector3(0.008f, -0.02f, 0.045f);
+        // ---------- 解剖约束的待机姿势 ----------
+        // 每把刀只指定「握持轴（食指→小指方向的反向，即手的 z 轴）在镜头空间里朝哪」，
+        // 手的滚转由「掌根朝向画面外的肘部」自动决定：手指真正横着握住刀柄，前臂从掌根接出去。
+        public const float ForeLen = 0.4f;
+        public static Vector3 ElbowC(int side) { return new Vector3(0.36f * side, -0.6f, -0.06f); }
+        public static Vector3 labGrip = Vector3.zero, labElbow = Vector3.zero;
+        static Vector3 GripDir(int id, int side)
+        {
+            Vector3 d;
+            switch (id)
+            {
+                case 1: d = new Vector3(-0.62f, 0.42f, 0.66f); break;     // 蝴蝶刀（合拢，锤握）：刀尖指向左前上
+                case 2: d = new Vector3(-0.3f, 0.86f, 0.4f); break;       // 太刀：竖在画面右侧，微微左倾
+                case 3: d = new Vector3(-0.32f, 0.84f, 0.42f); break;     // 激光剑
+                case 4: d = new Vector3(-0.13f, 0.95f, 0.05f); break;     // 战斧：手柄从右下斜向上，斧头在右上、刃朝左（参考视频待机）
+                case 5: d = new Vector3(-0.62f, 0.6f, 0.5f); break;       // 双刀：两把刀向内交叉成 X
+                case 6: d = new Vector3(0.25f, 0.48f, 0.5f); break;       // 反手刀：刀刃从小指一侧横着朝左伸出
+                case 8: d = new Vector3(-0.5f, 0.08f, 0.82f); break;      // 爪子刀：拳头侧着朝前，看得到指节轮廓，刀弯从小指一侧向右上翘
+                default: d = new Vector3(-0.55f, 0.55f, 0.62f); break;    // 匕首 / 弹簧刀
+            }
+            d += labGrip;
+            d.x *= side; return d.normalized;
+        }
+        static Vector3 IdleRp(int id)
+        {
+            switch (id)
+            {
+                case 4: return new Vector3(0.08f, -0.09f, 0);
+                case 5: return new Vector3(-0.05f, 0.08f, 0.05f);
+                case 8: return new Vector3(-0.08f, 0.05f, 0);
+                default: return Vector3.zero;
+            }
+        }
+        public static float ArmLX(KnifeDef k) { return k.dual ? -0.26f : -0.44f; }
+        static Quaternion WristParent(MP m, int side) { return Quaternion.Euler(m.rr) * Quaternion.Euler(side > 0 ? m.ar : m.al); }
+        static Vector3 WristPosC(MP m, int side, float armLX = -0.44f)
+        {
+            var arm = side > 0 ? Vector3.zero : new Vector3(armLX, 0, 0) + m.lp;
+            return MELEE_BASE + m.rp + Quaternion.Euler(m.rr) * (arm + Quaternion.Euler(side > 0 ? m.ar : m.al) * new Vector3(-0.02f * side, 0.16f, 0.32f));
+        }
+        static Vector3 AnatomicHr(KnifeDef k, MP m, int side)
+        {
+            var dir = GripDir(k.id, side);
+            var up = (ElbowC(side) + labElbow - WristPosC(m, side, ArmLX(k))).normalized;
+            var qd = Quaternion.LookRotation(dir, up);
+            return (Quaternion.Inverse(WristParent(m, side)) * qd).eulerAngles;
+        }
+        // 整条前臂绕视线方向转（手腕本身转不了这么多）：以手腕为轴，转完再把手挪到 move 的位置
+        static MP RollAboutHand(MP m, float roll, Vector3 move)
+        {
+            var before = WristPosC(m, 1); m.rr.z += roll;
+            var after = WristPosC(m, 1); m.rp += before - after + move; return m;
+        }
+        bool idleOld;
         MP Idle(KnifeDef k)
+        {
+            var m = IdleOld(k);
+            if (idleOld) return m;
+            m.rp += IdleRp(k.id);
+            m.hr = AnatomicHr(k, m, 1);
+            if (k.dual) m.hl = AnatomicHr(k, m, -1);
+            m.hr += labHr;
+            return m;
+        }
+        // 关键帧原本是按旧待机手型写的绝对角度：整体平移到新的待机手型（只平移手腕角度，路径不变）
+        void ShiftKeys(KnifeDef k, List<MKey> K)
+        {
+            idleOld = true; var O = Idle(k); idleOld = false; var I = Idle(k);
+            var dr = I.hr - O.hr; var dl = I.hl - O.hl; var dp = I.rp - O.rp;
+            for (int i = 0; i < K.Count; i++) { var m = K[i].p; m.hr += dr; m.rp += dp; if (k.dual) m.hl += dl; K[i].p = m; }
+        }
+        MP IdleOld(KnifeDef k)
         {
             var m = IdleBase(k);
             // 放松的持刀姿势：手收回到右下、靠近身体，刀身斜向左上（不再像一直往前捅）
@@ -272,7 +331,7 @@ namespace RiftSquad
                 case 8: m.rp += karaIdleRp; m.hr += karaIdleHr; break;
                 default: m.hr += new Vector3(20, -35, 10); break;
             }
-            m.rp += labRp; m.rr += labRr; m.ar += labAr; m.hr += labHr;
+            m.rp += labRp; m.rr += labRr; m.ar += labAr;
             return m;
         }
         MP IdleBase(KnifeDef k)
@@ -290,79 +349,151 @@ namespace RiftSquad
         }
 
         // 轻击 A/B、重击：每把刀单独编排
+        // ---------- 挥砍：全部相对待机姿势来写 ----------
+        // dp = 手在镜头空间里的位移（米）；rot = 手在镜头空间里的转动（度）：x 正 = 刀尖往下压，y 正 = 往右甩，z 正 = 逆时针滚
+        // 手腕的转动按镜头空间换算回本地角度，超出手腕活动范围的部分才会变成刀在手里转
+        static Vector3 Unwrap(Vector3 e, Vector3 r)
+        {
+            var a = new Vector3(r.x + Mathf.DeltaAngle(r.x, e.x), r.y + Mathf.DeltaAngle(r.y, e.y), r.z + Mathf.DeltaAngle(r.z, e.z));
+            var e2 = new Vector3(180 - e.x, e.y + 180, e.z + 180);
+            var b = new Vector3(r.x + Mathf.DeltaAngle(r.x, e2.x), r.y + Mathf.DeltaAngle(r.y, e2.y), r.z + Mathf.DeltaAngle(r.z, e2.z));
+            float da = Mathf.Abs(a.x - r.x) + Mathf.Abs(a.y - r.y) + Mathf.Abs(a.z - r.z), db = Mathf.Abs(b.x - r.x) + Mathf.Abs(b.y - r.y) + Mathf.Abs(b.z - r.z);
+            return da <= db ? a : b;
+        }
+        static Vector3 CamTurn(MP I, MP m, int side, Vector3 camRot)
+        {
+            var idleHr = side > 0 ? I.hr : I.hl;
+            var q = Quaternion.Inverse(WristParent(m, side)) * Quaternion.Euler(camRot) * WristParent(I, side) * Quaternion.Euler(idleHr);
+            return Unwrap(q.eulerAngles, idleHr);
+        }
+        static MP Pose(KnifeDef k, MP I, Vector3 dp, Vector3 rot, float x = 0, float y = 0, Vector3 lp = default(Vector3), Vector3 rotL = default(Vector3))
+        {
+            var m = I; m.rp += dp; m.lp = I.lp + lp; m.x = x; m.y = y;
+            m.hr = CamTurn(I, m, 1, rot);
+            if (k.dual) m.hl = CamTurn(I, m, -1, rotL);
+            return m;
+        }
         List<MKey> SwingKeys(KnifeDef k, int kind, int v)
         {
             var I = Idle(k); var K = new List<MKey>();
             System.Action<float, MP> A = (t, m) => K.Add(new MKey(t, m));
-            Vector3 lA = I.al, lH = I.hl; float lv = I.lv;
-            System.Func<MP, MP> Keep = m => { m.al = lA; m.hl = lH; m.lv = lv; return m; };
+            float ix = I.x, iy = I.y;
+            System.Func<Vector3, Vector3, MP> S = (dp, rot) => Pose(k, I, dp, rot, ix, iy);
+            bool longB = k.id == 2 || k.id == 3 || k.id == 4;
+            if (kind == 1)   // 重击
+            {
+                if (longB)   // 双手过顶劈（战斧更沉：蓄力更高、停顿更久）
+                {
+                    float w = k.id == 4 ? 1.15f : 1;
+                    A(0, I); A(0.36f, S(new Vector3(-0.04f, 0.15f * w, -0.03f), new Vector3(-32 * w, -5, 0))); A(0.52f, S(new Vector3(-0.08f, -0.16f, 0.1f), new Vector3(55, 0, 0)));
+                    A(0.68f, S(new Vector3(-0.08f, -0.18f, 0.08f), new Vector3(58, 0, 0))); A(1, I);
+                }
+                else if (k.id == 5)   // 双刀：两手向外上方蓄力 → 交叉斩成 X
+                {
+                    A(0, I);
+                    A(0.36f, Pose(k, I, new Vector3(0.06f, 0.1f, -0.04f), new Vector3(-30, 25, 0), 0, 0, new Vector3(-0.12f, 0, 0), new Vector3(-30, -25, 0)));
+                    A(0.52f, Pose(k, I, new Vector3(-0.2f, -0.12f, 0.08f), new Vector3(40, -40, 0), 0, 0, new Vector3(0.4f, 0, 0), new Vector3(40, 40, 0)));
+                    A(0.68f, Pose(k, I, new Vector3(-0.22f, -0.15f, 0.06f), new Vector3(45, -45, 0), 0, 0, new Vector3(0.44f, 0, 0), new Vector3(45, 45, 0)));
+                    A(1, I);
+                }
+                else if (k.id == 6)   // 反手刀：举高往下砸刺
+                { A(0, I); A(0.36f, S(new Vector3(0, 0.12f, -0.06f), new Vector3(-30, 0, 0))); A(0.52f, S(new Vector3(-0.06f, -0.1f, 0.15f), new Vector3(35, 0, 0))); A(0.68f, S(new Vector3(-0.06f, -0.11f, 0.13f), new Vector3(37, 0, 0))); A(1, I); }
+                else if (k.id == 8)   // 爪子刀：绕指环连转两圈 → 往上撩
+                { A(0, I); A(0.36f, Pose(k, I, new Vector3(0.03f, -0.08f, -0.03f), new Vector3(20, 0, 0), 0, 720)); A(0.52f, Pose(k, I, new Vector3(-0.12f, 0.1f, 0.12f), new Vector3(-30, -20, 0), 0, 720)); A(0.68f, Pose(k, I, new Vector3(-0.13f, 0.11f, 0.1f), new Vector3(-32, -22, 0), 0, 720)); A(1, Pose(k, I, Vector3.zero, Vector3.zero, 0, 720)); }
+                else if (k.id == 1)   // 蝴蝶刀：甩开再合上 → 直刺
+                { A(0, I); A(0.2f, Pose(k, I, new Vector3(0.02f, 0, -0.04f), new Vector3(-10, 10, 30), 180, 180)); A(0.36f, Pose(k, I, new Vector3(0.04f, -0.04f, -0.09f), new Vector3(-10, 8, 0), 360, 360)); A(0.52f, Pose(k, I, new Vector3(-0.1f, 0.05f, 0.2f), new Vector3(5, -10, 0), 360, 360)); A(0.68f, Pose(k, I, new Vector3(-0.1f, 0.05f, 0.18f), new Vector3(6, -10, 0), 360, 360)); A(1, Pose(k, I, Vector3.zero, Vector3.zero, 360, 360)); }
+                else   // 匕首 / 弹簧刀：收回蓄力 → 突刺
+                { A(0, I); A(0.36f, S(new Vector3(0.04f, -0.04f, -0.09f), new Vector3(-10, 8, 0))); A(0.52f, S(new Vector3(-0.1f, 0.05f, 0.2f), new Vector3(5, -10, 0))); A(0.68f, S(new Vector3(-0.1f, 0.05f, 0.18f), new Vector3(6, -10, 0))); A(1, I); }
+                return K;
+            }
+            if (k.id == 1)   // 蝴蝶刀三段：平切 右→左 / 反手上撩 左下→右上（停一下）/ 大幅横扫 左→右
+            {
+                if (v == 0) { A(0, I); A(0.22f, S(new Vector3(0.06f, 0.04f, -0.03f), new Vector3(0, 25, -15))); A(0.42f, S(new Vector3(-0.3f, 0.02f, 0.06f), new Vector3(8, -45, 15))); A(0.6f, S(new Vector3(-0.34f, -0.02f, 0.04f), new Vector3(10, -50, 18))); A(1, I); }
+                else if (v == 1) { A(0, I); A(0.24f, S(new Vector3(-0.34f, -0.06f, 0.02f), new Vector3(20, -30, 50))); A(0.42f, S(new Vector3(-0.1f, 0.15f, 0.06f), new Vector3(-30, 20, 55))); A(0.66f, S(new Vector3(-0.09f, 0.16f, 0.06f), new Vector3(-32, 22, 55))); A(1, I); }
+                else { A(0, I); A(0.26f, S(new Vector3(-0.32f, 0.04f, -0.01f), new Vector3(0, -40, 70))); A(0.46f, S(new Vector3(0.06f, -0.02f, 0.06f), new Vector3(10, 45, 70))); A(0.64f, S(new Vector3(0.12f, -0.06f, 0.03f), new Vector3(14, 50, 65))); A(1, I); }
+                return K;
+            }
+            if (k.id == 5)   // 双刀：左右手交替，另一只手留在原位
+            {
+                if (v == 0) { A(0, I); A(0.22f, Pose(k, I, new Vector3(0.07f, 0.04f, -0.03f), new Vector3(0, 25, -15), 0, 0, new Vector3(-0.07f, -0.04f, 0.03f))); A(0.42f, Pose(k, I, new Vector3(-0.28f, -0.03f, 0.06f), new Vector3(10, -45, 20), 0, 0, new Vector3(0.28f, 0.03f, -0.06f))); A(0.6f, Pose(k, I, new Vector3(-0.32f, -0.08f, 0.03f), new Vector3(15, -50, 25), 0, 0, new Vector3(0.32f, 0.08f, -0.03f))); A(1, I); }
+                else { A(0, I); A(0.22f, Pose(k, I, Vector3.zero, Vector3.zero, 0, 0, new Vector3(-0.07f, 0.04f, -0.03f), new Vector3(0, -25, 15))); A(0.42f, Pose(k, I, Vector3.zero, Vector3.zero, 0, 0, new Vector3(0.28f, -0.03f, 0.06f), new Vector3(10, 45, -20))); A(0.6f, Pose(k, I, Vector3.zero, Vector3.zero, 0, 0, new Vector3(0.32f, -0.08f, 0.03f), new Vector3(15, 50, -25))); A(1, I); }
+                return K;
+            }
+            if (longB)
+            {
+                float w = k.id == 4 ? 1.1f : 1;
+                if (v == 0) { A(0, I); A(0.26f, S(new Vector3(0.06f, 0.14f * w, -0.05f), new Vector3(-35 * w, 25, 0))); A(0.46f, S(new Vector3(-0.3f, -0.16f, 0.08f), new Vector3(45, -45, 0))); A(0.64f, S(new Vector3(-0.34f, -0.2f, 0.05f), new Vector3(50, -50, 0))); A(1, I); }
+                else if (k.id == 4) { A(0, I); A(0.26f, S(new Vector3(-0.22f, 0.06f, -0.02f), new Vector3(-10, -40, 30))); A(0.46f, S(new Vector3(0.08f, -0.06f, 0.06f), new Vector3(20, 35, 30))); A(0.64f, S(new Vector3(0.12f, -0.1f, 0.04f), new Vector3(25, 40, 30))); A(1, I); }
+                else { A(0, I); A(0.26f, S(new Vector3(-0.24f, -0.1f, 0), new Vector3(30, -40, 0))); A(0.46f, S(new Vector3(0.08f, 0.1f, 0.07f), new Vector3(-30, 35, 0))); A(0.64f, S(new Vector3(0.12f, 0.12f, 0.05f), new Vector3(-35, 40, 0))); A(1, I); }
+                return K;
+            }
+            if (k.id == 6)   // 反手刀：斜下勾 / 横向回勾
+            {
+                if (v == 0) { A(0, I); A(0.22f, S(new Vector3(0.06f, 0.08f, -0.03f), new Vector3(-15, 20, 0))); A(0.42f, S(new Vector3(-0.22f, -0.03f, 0.06f), new Vector3(20, -35, 0))); A(0.6f, S(new Vector3(-0.25f, -0.05f, 0.03f), new Vector3(22, -38, 0))); A(1, I); }
+                else { A(0, I); A(0.22f, S(new Vector3(-0.16f, 0.04f, -0.02f), new Vector3(0, -30, 0))); A(0.42f, S(new Vector3(0.1f, -0.04f, 0.06f), new Vector3(10, 35, 0))); A(0.6f, S(new Vector3(0.13f, -0.07f, 0.03f), new Vector3(14, 40, 0))); A(1, I); }
+                return K;
+            }
+            // 匕首 / 弹簧刀 / 爪子刀：右→左横切、左→右回切；爪子刀先在指环上转一圈
+            float sy = k.id == 8 && v == 0 ? 360 : 0;
+            System.Func<Vector3, Vector3, MP> T = (dp, rot) => Pose(k, I, dp, rot, ix, sy);
+            if (v == 0) { A(0, I); A(0.22f, T(new Vector3(0.07f, 0.04f, -0.03f), new Vector3(0, 25, -15))); A(0.42f, T(new Vector3(-0.28f, -0.02f, 0.06f), new Vector3(10, -45, 20))); A(0.6f, T(new Vector3(-0.33f, -0.06f, 0.03f), new Vector3(15, -50, 25))); A(1, T(Vector3.zero, Vector3.zero)); }
+            else { A(0, I); A(0.22f, T(new Vector3(-0.16f, 0.05f, -0.02f), new Vector3(0, -30, 30))); A(0.42f, T(new Vector3(0.1f, -0.05f, 0.06f), new Vector3(10, 35, -20))); A(0.6f, T(new Vector3(0.14f, -0.08f, 0.03f), new Vector3(15, 40, -25))); A(1, T(Vector3.zero, Vector3.zero)); }
+            return K;
+        }
+        List<MKey> DrawKeys(KnifeDef k) { var N = DrawKeysNew(k); if (N != null) return N; idleOld = true; var K = DrawKeysRaw(k); idleOld = false; ShiftKeys(k, K); return K; }
+        List<MKey> InspectKeys(KnifeDef k) { var N = InspectKeysNew(k); if (N != null) return N; idleOld = true; var K = InspectKeysRaw(k); idleOld = false; ShiftKeys(k, K); return K; }
+        static MP Spin(MP m, float rx, float lx = 0) { m.hr.x += rx; m.hl.x += lx; return m; }   // 超出手腕范围 → 刀绕拳头翻转
+        List<MKey> DrawKeysNew(KnifeDef k)
+        {
+            if (k.id != 5) return null;
+            var I = Idle(k); var K = new List<MKey>();
+            // 双刀拔出（0.87 秒的参考）：两手从下方抬起，同时把刀绕拳头翻一圈
+            K.Add(new MKey(0, Pose(k, I, new Vector3(0.02f, -0.3f, -0.05f), new Vector3(40, 0, 0), 0, 0, Vector3.zero, new Vector3(40, 0, 0))));
+            K.Add(new MKey(0.6f, Spin(Pose(k, I, new Vector3(0, 0.03f, 0), Vector3.zero), -300, -300)));
+            K.Add(new MKey(1, Spin(I, -360, -360)));
+            return K;
+        }
+        List<MKey> InspectKeysNew(KnifeDef k)
+        {
+            var I = Idle(k); var K = new List<MKey>();
+            System.Action<float, MP> A = (t, m) => K.Add(new MKey(t, m));
             switch (k.id)
             {
-                case 1: // 蝴蝶刀：先甩花刀（刀柄开合 + 手腕翻转）再切
-                    if (kind == 0)
+                case 0: // 匕首：翻腕看刃面 → 翻到另一面 → 抛起转一圈接住
                     {
-                        A(0, I);
-                        A(0.22f, X(P(new Vector3(-12, 18, 0), new Vector3(-20, 10, -200), new Vector3(0.02f, 0.03f, 0)), 180, 180));
-                        A(0.36f, X(P(new Vector3(-6, 32, 0), new Vector3(-8, 38, -380), new Vector3(0.04f, 0.02f, 0)), 360, 360));
-                        A(0.58f, X(P(new Vector3(-6, -46, 0), new Vector3(-8, -60, -440), new Vector3(-0.06f, 0, 0.05f), new Vector3(0, -8, 6)), 360, 360));
-                        A(1, X(I, 360, 360));
-                    }
-                    else { A(0, I); A(0.2f, X(P(new Vector3(-20, 0, 0), new Vector3(-10, 0, -360), new Vector3(0, 0.02f, -0.09f)), 360, 360)); A(0.42f, X(P(new Vector3(-6, -8, 0), new Vector3(-6, -8, -360), new Vector3(-0.04f, 0.03f, 0.2f)), 360, 360)); A(1, X(I, 360, 360)); }
-                    break;
-                case 2: // 太刀：居合斜斩 / 回斩 / 双手过顶劈
-                    if (kind == 0 && v == 0) { A(0, I); A(0.28f, P(new Vector3(18, -40, 0), new Vector3(10, -70, 80), new Vector3(-0.12f, -0.1f, 0.02f), new Vector3(0, 0, -10))); A(0.48f, P(new Vector3(-30, 44, 0), new Vector3(-20, 70, 60), new Vector3(0.1f, 0.12f, 0.08f), new Vector3(0, 6, 12))); A(1, I); }
-                    else if (kind == 0) { A(0, I); A(0.28f, P(new Vector3(-36, 40, 0), new Vector3(-40, 50, -110), new Vector3(0.1f, 0.14f, 0.0f))); A(0.5f, P(new Vector3(20, -36, 0), new Vector3(30, -60, -120), new Vector3(-0.1f, -0.1f, 0.08f), new Vector3(0, -6, -10))); A(1, I); }
-                    else { A(0, I); A(0.38f, P(new Vector3(-52, 6, 0), new Vector3(-50, -5, 0), new Vector3(0, 0.1f, -0.06f), new Vector3(-8, 0, 0))); A(0.56f, P(new Vector3(22, -4, 0), new Vector3(26, -4, 0), new Vector3(0, -0.05f, 0.12f), new Vector3(8, 0, 0))); A(1, I); }
-                    break;
-                case 3: // 激光剑：大幅横扫 / 回扫 / 腕花后突刺
-                    if (kind == 0) { float s = v == 0 ? 1 : -1; A(0, I); A(0.26f, P(new Vector3(-12, 44 * s, 0), new Vector3(-10, 60 * s, -90 * s), new Vector3(0.06f * s, 0.04f, -0.02f))); A(0.5f, P(new Vector3(-10, -52 * s, 0), new Vector3(-6, -72 * s, -90 * s), new Vector3(-0.08f * s, 0.02f, 0.06f), new Vector3(0, -8 * s, 8 * s))); A(1, I); }
-                    else { A(0, I); A(0.3f, P(new Vector3(-20, 10, 0), new Vector3(-40, 0, -360), new Vector3(0.02f, 0.06f, -0.06f))); A(0.5f, P(new Vector3(-10, -6, 0), new Vector3(-8, -6, -360), new Vector3(-0.04f, 0.04f, 0.24f), new Vector3(-4, 0, 0))); A(1, X(I, 0)); K[K.Count - 1].p.hr.z = -360; }
-                    break;
-                case 4: // 战斧：右上斜劈 / 左上斜劈 / 过顶重劈
-                    if (kind == 0) { float s = v == 0 ? 1 : -1; A(0, I); A(0.32f, P(new Vector3(-60, 30 * s, 0), new Vector3(-60, 20 * s, -30 * s), new Vector3(0.06f * s, 0.16f, -0.06f))); A(0.52f, P(new Vector3(30, -36 * s, 0), new Vector3(30, -30 * s, -20 * s), new Vector3(-0.08f * s, -0.05f, 0.1f), new Vector3(6, -6 * s, -10 * s))); A(1, I); }
-                    else { A(0, I); A(0.42f, P(new Vector3(-62, 0, 0), new Vector3(-58, 0, 0), new Vector3(0, 0.13f, -0.08f), new Vector3(-12, 0, 0))); A(0.58f, P(new Vector3(26, 0, 0), new Vector3(22, 0, 0), new Vector3(0, -0.06f, 0.14f), new Vector3(14, 0, 0))); A(1, I); }
-                    break;
-                case 5: // 双刀：右手正握横切 + 左手反握回切；重击两把一起转再交叉斩
-                    if (kind == 0)
-                    {
-                        A(0, I);
-                        A(0.18f, L(P(new Vector3(-8, 36, 0), new Vector3(-8, 40, -80)), new Vector3(-8, -8, 0), new Vector3(-75, 10, 10)));
-                        A(0.36f, L(P(new Vector3(-8, -40, 0), new Vector3(-8, -50, -80), new Vector3(-0.04f, 0, 0.04f)), new Vector3(-8, -30, 0), new Vector3(-75, -30, 10)));
-                        A(0.62f, L(P(new Vector3(-8, -10, 0), new Vector3(-18, -14, -14), new Vector3(0.04f, 0, 0.04f)), new Vector3(-8, 50, 0), new Vector3(-60, 60, 30)));
-                        A(1, I);
-                    }
-                    else
-                    {
-                        A(0, I);
-                        A(0.3f, L(P(new Vector3(-20, 30, 0), new Vector3(-20, 30, -360), new Vector3(0, 0.06f, -0.06f)), new Vector3(-20, -30, 0), new Vector3(-75, -30, 370)));
-                        A(0.54f, L(P(new Vector3(-6, -46, 0), new Vector3(-8, -60, -440), new Vector3(0, 0, 0.08f)), new Vector3(-6, 46, 0), new Vector3(-60, 60, 450)));
-                        A(1, L(I, I.al, I.hl + new Vector3(0, 0, 360))); K[K.Count - 1].p.hr.z = I.hr.z - 360;
+                        var look = Pose(k, I, new Vector3(-0.1f, 0.06f, 0.02f), new Vector3(0, -20, 70));
+                        var look2 = look; look2.rp += new Vector3(0.004f, -0.003f, 0);
+                        var flip = Pose(k, I, new Vector3(-0.1f, 0.06f, 0.02f), new Vector3(0, -20, -75));
+                        var toss = Spin(Pose(k, I, new Vector3(-0.05f, 0.13f, 0.01f), new Vector3(-10, 0, 0)), -200);
+                        A(0, I); A(0.15f, look); A(0.36f, look2); A(0.46f, flip); A(0.62f, flip); A(0.7f, Pose(k, I, new Vector3(-0.05f, 0.02f, 0), Vector3.zero));
+                        A(0.8f, toss); A(0.88f, Spin(Pose(k, I, new Vector3(-0.03f, 0.03f, 0), Vector3.zero), -366)); A(1, Spin(I, -360));
                     }
                     break;
-                case 6: // 反手刀：勾刺 / 上挑 / 下砸刺
-                    if (kind == 0 && v == 0) { A(0, I); A(0.22f, P(new Vector3(-6, 36, 0), new Vector3(-70, 30, 30), new Vector3(0.05f, 0, 0))); A(0.44f, P(new Vector3(-6, -42, 0), new Vector3(-60, -50, 10), new Vector3(-0.06f, 0.02f, 0.06f), new Vector3(0, -8, 8))); A(1, I); }
-                    else if (kind == 0) { A(0, I); A(0.22f, P(new Vector3(20, 10, 0), new Vector3(-60, 0, 10), new Vector3(0, -0.1f, 0))); A(0.44f, P(new Vector3(-40, -10, 0), new Vector3(-100, -10, 10), new Vector3(-0.02f, 0.12f, 0.08f), new Vector3(-6, 0, 0))); A(1, I); }
-                    else { A(0, I); A(0.38f, P(new Vector3(-60, 0, 0), new Vector3(-90, 0, 0), new Vector3(0, 0.2f, -0.06f))); A(0.56f, P(new Vector3(30, -6, 0), new Vector3(-20, -6, 0), new Vector3(-0.02f, -0.08f, 0.16f), new Vector3(10, 0, 0))); A(1, I); }
+                case 5: // 双刀：举起看两把刀 → 同时绕拳头翻一圈 → 在面前交叉 → 收回
+                    {
+                        var pres = Pose(k, I, new Vector3(0.02f, 0.05f, 0), new Vector3(0, -10, 60), 0, 0, new Vector3(-0.04f, 0, 0), new Vector3(0, 10, -60));
+                        var pres2 = pres; pres2.rp += new Vector3(0.003f, -0.003f, 0);
+                        var cross = Spin(Pose(k, I, new Vector3(-0.08f, 0.03f, 0.04f), new Vector3(0, -25, 0), 0, 0, new Vector3(0.16f, 0, 0), new Vector3(0, 25, 0)), -360, -360);
+                        A(0, I); A(0.15f, pres); A(0.36f, pres2); A(0.5f, Spin(Pose(k, I, new Vector3(0, 0.07f, 0), Vector3.zero), -360, -360)); A(0.54f, Spin(Pose(k, I, new Vector3(0, 0.065f, 0), Vector3.zero), -368, -368));
+                        A(0.66f, cross); A(0.88f, cross); A(1, Spin(I, -360, -360));
+                    }
                     break;
-                case 7: // 弹簧刀：横切 / 回切 / 突进直刺
-                    if (kind == 0) { float s = v == 0 ? 1 : -1; A(0, I); A(0.22f, P(new Vector3(-8, 34 * s, 0), new Vector3(-6, 40 * s, -80 * s), new Vector3(0.04f * s, 0.02f, 0))); A(0.44f, P(new Vector3(-6, -44 * s, 0), new Vector3(-6, -56 * s, -80 * s), new Vector3(-0.06f * s, 0, 0.05f), new Vector3(0, -8 * s, 6 * s))); A(1, I); }
-                    else { A(0, I); A(0.32f, P(new Vector3(14, 6, 0), new Vector3(0, 6, 0), new Vector3(0.02f, -0.04f, -0.12f))); A(0.48f, P(new Vector3(-12, -10, 0), new Vector3(-4, -10, 0), new Vector3(-0.05f, 0.03f, 0.26f), new Vector3(-6, 0, 0))); A(1, I); }
+                case 6: // 反手刀：举起 → 翻成正握看刃 → 再翻回反握
+                    {
+                        var pres = Pose(k, I, new Vector3(-0.06f, 0.05f, 0), new Vector3(0, 0, 40));
+                        var fwd = Spin(Pose(k, I, new Vector3(-0.08f, 0.06f, 0.01f), new Vector3(0, -20, 40)), -180);
+                        A(0, I); A(0.15f, pres); A(0.32f, fwd); A(0.55f, Spin(Pose(k, I, new Vector3(-0.075f, 0.058f, 0.01f), new Vector3(0, -24, 44)), -180));
+                        A(0.72f, Spin(pres, -360)); A(0.86f, Spin(pres, -360)); A(1, Spin(I, -360));
+                    }
                     break;
-                case 8: // 爪子刀：指环转刀再勾切 / 反手勾 / 双圈转后上撩
-                    if (kind == 0 && v == 0) { A(0, I); A(0.28f, X(P(new Vector3(-8, 26, 0), new Vector3(-20, 30, -40), new Vector3(0.03f, 0.02f, 0)), 0, 360)); A(0.5f, X(P(new Vector3(-6, -44, 0), new Vector3(-10, -60, -60), new Vector3(-0.06f, 0, 0.05f), new Vector3(0, -8, 8)), 0, 360)); A(1, X(I, 0, 360)); }
-                    else if (kind == 0) { A(0, I); A(0.24f, P(new Vector3(-8, -34, 0), new Vector3(-20, -40, 40))); A(0.46f, P(new Vector3(-8, 40, 0), new Vector3(-20, 56, 60), new Vector3(0.06f, 0, 0.05f), new Vector3(0, 8, -8))); A(1, I); }
-                    else { A(0, I); A(0.36f, X(P(new Vector3(16, 10, 0), new Vector3(10, 10, -30), new Vector3(0, -0.08f, -0.02f)), 0, 720)); A(0.56f, X(P(new Vector3(-18, -16, 0), new Vector3(-50, -20, -20), new Vector3(-0.02f, 0.03f, 0.12f), new Vector3(-8, 0, 0)), 0, 720)); A(1, X(I, 0, 720)); }
+                case 7: // 弹簧刀：看刃 → 收刀 → 翻面 → 弹出
+                    {
+                        var look = Pose(k, I, new Vector3(-0.08f, 0.05f, 0.02f), new Vector3(0, -20, 70));
+                        var flip = Pose(k, I, new Vector3(-0.08f, 0.05f, 0.02f), new Vector3(0, -20, -70));
+                        A(0, I); A(0.15f, look); A(0.3f, X(look, 1)); A(0.42f, X(flip, 1)); A(0.58f, X(flip, 0)); A(0.68f, X(look, 0)); A(1, I);
+                    }
                     break;
-                default: // 战术匕首：普通的横切 / 回切 / 直刺
-                    if (kind == 0) { float s = v == 0 ? 1 : -1; A(0, I); A(0.24f, P(new Vector3(-8, 32 * s, 0), new Vector3(-8, 38 * s, -80 * s), new Vector3(0.04f * s, 0.02f, 0))); A(0.46f, P(new Vector3(-6, -42 * s, 0), new Vector3(-6, -54 * s, -80 * s), new Vector3(-0.06f * s, 0, 0.05f), new Vector3(0, -6 * s, 5 * s))); A(1, I); }
-                    else { A(0, I); A(0.34f, P(new Vector3(14, 8, 0), new Vector3(4, 8, -10), new Vector3(0.02f, -0.03f, -0.1f))); A(0.5f, P(new Vector3(-10, -8, 0), new Vector3(-4, -8, -10), new Vector3(-0.04f, 0.03f, 0.22f), new Vector3(-4, 0, 0))); A(1, I); }
-                    break;
-            }
-            for (int i = 0; i < K.Count; i++) if (k.id != 5) K[i].p = Keep(K[i].p);
-            // 蓄力那一帧往待机位置拉回一点：不再从画面右上角外面甩进来
-            if (K.Count >= 4 && (k.id == 0 || k.id == 4 || k.id == 7 || k.id == 8 || k.id == 6))
-            {
-                var w = K[1].p; var lw = MP.Lerp(w, I, 0.35f); lw.x = w.x; lw.y = w.y; K[1].p = lw;
+                default: return null;
             }
             return K;
         }
@@ -380,7 +511,7 @@ namespace RiftSquad
         }
 
         // 拔出动作
-        List<MKey> DrawKeys(KnifeDef k)
+        List<MKey> DrawKeysRaw(KnifeDef k)
         {
             var I = Idle(k); var K = new List<MKey>();
             var low = I; low.rp += new Vector3(0.02f, -0.3f, -0.05f); low.ar += new Vector3(40, 0, 0);
@@ -401,7 +532,7 @@ namespace RiftSquad
         }
 
         // 检视（约 2.6 秒）
-        List<MKey> InspectKeys(KnifeDef k)
+        List<MKey> InspectKeysRaw(KnifeDef k)
         {
             var I = Idle(k); var K = new List<MKey>();
             System.Action<float, MP> A = (t, m) => { if (k.id != 5) { m.al = I.al; m.hl = I.hl; m.lv = I.lv; } K.Add(new MKey(t, m)); };
@@ -409,18 +540,39 @@ namespace RiftSquad
             var flip = look; flip.hr = new Vector3(-10, -70, 90);
             switch (k.id)
             {
-                case 1: // 蝴蝶刀：连续花刀
-                    A(0, I); A(0.15f, X(look, 0, 0)); A(0.35f, X(P(look.ar, look.hr + new Vector3(0, 0, 360), look.rp), 360, 0)); A(0.55f, X(P(look.ar + new Vector3(0, 20, 0), look.hr + new Vector3(360, 0, 360), look.rp + new Vector3(0.04f, 0.04f, 0)), 720, 360));
-                    A(0.75f, X(P(look.ar, look.hr + new Vector3(360, 0, 720), look.rp), 1080, 720)); A(1, X(P(I.ar, I.hr + new Vector3(360, 0, 720), I.rp), 1080, 720)); break;
+                case 1: // 蝴蝶刀（5 秒）：几段快速的翻转（每半圈约 0.13 秒，手只摆 ±30°）+ 中间的停顿 + 最后举着看 0.67 秒
+                    {
+                        var sh = I; sh.rp += new Vector3(-0.04f, 0.04f, 0.02f); sh.hr += new Vector3(0, 0, -30); sh.ar += new Vector3(-4, -6, 0);
+                        System.Func<float, float, float, MP> W = (x, y, roll) => { var m = X(sh, x, y); m.hr += new Vector3(roll * 0.3f, 0, roll); return m; };
+                        A(0, X(I, 0, 0)); A(0.06f, W(0, 0, 0));
+                        A(0.11f, W(180, 0, 25)); A(0.16f, W(180, 180, -20));
+                        A(0.22f, W(180, 180, -18));
+                        A(0.255f, W(360, 180, 28)); A(0.29f, W(360, 360, -28)); A(0.325f, W(540, 360, 28)); A(0.36f, W(540, 540, -25));
+                        A(0.44f, W(540, 540, -22));
+                        A(0.48f, W(720, 540, 30)); A(0.52f, W(720, 720, -30)); A(0.56f, W(900, 720, 30)); A(0.6f, W(900, 900, -30));
+                        A(0.62f, W(900, 900, -10)); A(0.68f, W(900, 900, -8));
+                        A(0.73f, W(1080, 900, 25)); A(0.78f, W(1080, 1080, -5)); A(0.795f, W(1080, 1080, 3));
+                        { var hold = W(1080, 1080, 0); hold.hr += new Vector3(22, 0, -12); hold.rp += new Vector3(-0.02f, 0.03f, 0); /* 举起看刃：不把护腕端面对着镜头 */ A(0.83f, hold); A(0.93f, hold); }
+                        A(1, X(I, 1080, 1080));
+                    }
+                    break;
                 case 2: // 太刀：横举看刃纹 → 翻面 → 甩刀（血振）收势
                     A(0, I); A(0.2f, P(new Vector3(-30, -20, 0), new Vector3(-5, -88, -90), new Vector3(-0.12f, 0.12f, 0.04f))); A(0.45f, P(new Vector3(-30, -20, 0), new Vector3(-5, -88, 90), new Vector3(-0.1f, 0.12f, 0.04f)));
                     A(0.62f, P(new Vector3(-50, 30, 0), new Vector3(-40, 30, 0), new Vector3(0.05f, 0.14f, -0.02f))); A(0.72f, P(new Vector3(20, 40, 0), new Vector3(30, 60, 0), new Vector3(0.12f, -0.06f, 0.04f))); A(1, I); break;
                 case 3: // 激光剑：8 字舞花
                     A(0, I); A(0.2f, P(new Vector3(-20, 30, 0), new Vector3(-30, 40, -200), new Vector3(0.04f, 0.06f, 0))); A(0.45f, P(new Vector3(-20, -30, 0), new Vector3(-30, -40, -400), new Vector3(-0.06f, 0.06f, 0.02f)));
                     A(0.7f, P(new Vector3(-30, 20, 0), new Vector3(-50, 30, -560), new Vector3(0.02f, 0.1f, 0))); A(1, P(I.ar, I.hr + new Vector3(0, 0, -720), I.rp)); break;
-                case 4: // 战斧：抛起翻转一圈接住，扛肩
-                    A(0, I); A(0.18f, P(new Vector3(10, 0, 0), new Vector3(10, 0, 0), new Vector3(0, -0.06f, 0))); A(0.38f, P(new Vector3(-50, 10, 0), new Vector3(-50 - 360, 10, 0), new Vector3(0, 0.22f, 0.04f)));
-                    A(0.55f, P(new Vector3(-20, 10, 0), new Vector3(-20 - 360, 10, 0), new Vector3(0, 0.02f, 0))); A(0.8f, P(new Vector3(-80, 30, 0), new Vector3(-100 - 360, 20, 0), new Vector3(0.1f, 0.14f, -0.12f))); A(1, P(I.ar, I.hr + new Vector3(-360, 0, 0), I.rp)); break;
+                case 4: // 战斧（2.8 秒）：斧头往左歪着看 0.9 秒 → 横放在摊开的手掌上 1.15 秒 → 0.25 秒翻 190° 回到手里
+                    {
+                        var tip = RollAboutHand(I, 16, new Vector3(-0.1f, -0.03f, 0)); tip.hr += new Vector3(-10, 0, -20);
+                        var lay = RollAboutHand(I, 50, new Vector3(-0.14f, 0.12f, 0.02f)); lay.hr += new Vector3(0, 70, 0);   // 绕手柄转过来，让斧面朝镜头
+                        var lay2 = lay; lay2.rp += new Vector3(0.005f, -0.006f, 0); lay2.hr += new Vector3(3, 0, -3);
+                        var up = I; up.hr += new Vector3(-190, 0, 0); up.rp += new Vector3(0, 0.07f, 0);
+                        A(0, I); A(0.1f, tip); A(0.42f, tip);
+                        A(0.48f, lay); A(0.86f, lay2);
+                        A(0.92f, up); { var e = I; e.hr += new Vector3(-366, 0, 0); A(0.965f, e); } { var e = I; e.hr += new Vector3(-360, 0, 0); A(1, e); }
+                    }
+                    break;
                 case 5: // 双刀：两把一起在手里转
                     A(0, I); A(0.3f, L(P(new Vector3(-20, 0, 0), new Vector3(-30, -20, -360), new Vector3(0, 0.06f, 0)), new Vector3(-20, 0, 0), new Vector3(-30, 20, 360)));
                     A(0.6f, L(P(new Vector3(-20, -10, 0), new Vector3(-10, -60, -720), new Vector3(-0.06f, 0.1f, 0)), new Vector3(-20, 10, 0), new Vector3(-10, 60, 720)));
@@ -432,11 +584,17 @@ namespace RiftSquad
                     A(0, X(I, 0)); A(0.15f, X(look, 0)); A(0.3f, X(look, 1)); A(0.42f, X(flip, 0)); A(0.58f, X(flip, 1)); A(0.68f, X(look, 0)); A(1, X(I, 0)); break;
                 case 8: // 爪子刀：翻腕看刃 → 翻面 → 在食指指环上连转两圈 → 收回
                     {
-                        var show = I; show.hr += new Vector3(-10, -30, 35); show.rp += new Vector3(-0.04f, 0.035f, 0); show.ar += new Vector3(-6, 0, 0);
-                        var back = show; back.hr += new Vector3(0, 0, -150);
-                        var spin = I; spin.rp += new Vector3(-0.02f, 0.02f, 0);
-                        A(0, X(I, 0, 0)); A(0.16f, X(show, 0, 0)); A(0.32f, X(show, 0, 0)); A(0.46f, X(back, 0, 0)); A(0.58f, X(back, 0, 0));
-                        A(0.66f, X(spin, 0, 0)); A(0.9f, X(spin, 0, 720)); A(1, X(I, 0, 720));
+                        // 参考视频（4.4 秒）：抬起看刃 → 小幅翻腕看背面 → 下沉蓄力 → 绕指环顺时针转一整圈（手腕只旋后 ~30°，转速峰值 ~1350°/s，7 帧接住）
+                        //   → 拳头竖起、刀垂在左下静止 2 秒多 → 一甩，逆时针半圈 → 回位（多转 1 帧再回）
+                        var show = I; show.hr += new Vector3(-10, -20, 25); show.rp += new Vector3(-0.04f, 0.04f, 0); show.ar += new Vector3(-6, 0, 0);
+                        var back = show; back.hr += new Vector3(0, 0, -40);
+                        var dip = I; dip.rp += new Vector3(-0.02f, 0.0f, 0); dip.hr += new Vector3(15, 0, 0);
+                        var sp = I; sp.rp += new Vector3(-0.02f, 0.03f, 0); sp.hr += new Vector3(0, 0, -30);
+                        var upr = I; upr.rp += new Vector3(-0.02f, 0.06f, 0); upr.hr += new Vector3(-30, 0, 0); upr.ar += new Vector3(-8, 0, 0);
+                        var upr2 = upr; upr2.rp += new Vector3(0.004f, -0.004f, 0); upr2.hr += new Vector3(3, 0, -4);
+                        A(0, X(I, 0, 0)); A(0.1f, X(show, 0, 0)); A(0.22f, X(show, 0, 0)); A(0.3f, X(back, 0, 0)); A(0.4f, X(back, 0, 0));
+                        A(0.45f, X(dip, 0, 0)); A(0.5f, X(sp, 0, 0)); A(0.6f, X(sp, 0, -350)); A(0.615f, X(sp, 0, -372)); A(0.66f, X(upr, 0, -235));
+                        A(0.9f, X(upr2, 0, -228)); A(0.95f, X(upr, 0, -60)); A(0.985f, X(I, 0, 6)); A(1, X(I, 0, 0));
                     }
                     break;
                 default: // 战术匕首：看两面，抛起转一圈接住
@@ -471,12 +629,17 @@ namespace RiftSquad
             r.transform.localPosition = MELEE_BASE + m.rp;
             r.transform.localRotation = Quaternion.Euler(m.rr);
             r.armR.localRotation = Quaternion.Euler(m.ar);
-            r.handR.localRotation = Quaternion.Euler(m.hr);
+            // 手腕有活动范围（屈伸 / 侧偏 / 旋前旋后）：超出的旋转不再让整只手跟着转，而是让刀在手里转（花刀、抛接）
+            var I = Idle(k);
+            Quaternion spinR, spinL;
+            r.handR.localRotation = WristLimit(I.hr, m.hr, out spinR);
+            r.handL.localRotation = WristLimit(I.hl, m.hl, out spinL);
+            ApplyKnifeSpin(r.k1, r.k1Pos, r.k1Rot, spinR, k.id == 8);
+            if (r.k2 != null) ApplyKnifeSpin(r.k2, r.k2Pos, r.k2Rot, spinL, false);
             bool showL = k.dual || m.lv > 0.01f;
             r.armL.gameObject.SetActive(showL);
-            r.armL.localPosition = new Vector3(-0.44f, -0.35f * (1 - Mathf.Clamp01(m.lv)), 0);
+            r.armL.localPosition = new Vector3(ArmLX(k), -0.35f * (1 - Mathf.Clamp01(m.lv)), 0) + m.lp;
             r.armL.localRotation = Quaternion.Euler(m.al);
-            r.handL.localRotation = Quaternion.Euler(m.hl);
             // 部件
             var kp = r.k1;
             if (k.id == 1 && kp.partA != null) { kp.partA.localRotation = Quaternion.Euler(m.x, 0, 0); kp.partB.localRotation = Quaternion.Euler(-m.y, 0, 0); }
@@ -486,9 +649,41 @@ namespace RiftSquad
             {
                 // 爪子刀：指环套在食指上（拳头前上方），刀柄穿过拳心，弯刃从小指一侧钩出；转刀 = 绕指环转
                 var ring = new Vector3(0, -0.013f, -0.08f);
-                var q = Quaternion.Euler(karaBase1) * Quaternion.Euler(karaBase2) * Quaternion.Euler(-m.y, 0, 0);
+                var q = spinR * Quaternion.Euler(karaBase1) * Quaternion.Euler(karaBase2) * Quaternion.Euler(-m.y, 0, 0);
                 kp.transform.localRotation = q; kp.transform.localPosition = karaRingAt - q * ring;
             }
+            UpdateForearm(r.foreR, r.handR, 1, m);
+            if (r.foreL != null) { r.foreL.gameObject.SetActive(showL); if (showL) UpdateForearm(r.foreL, r.handL, -1, m); }
+        }
+        // 前臂：从掌根（手的 +y 方向）连到画面外的肘部；肘部跟着整体姿态稍微移动
+        void UpdateForearm(Transform fo, Transform hand, int side, MP m)
+        {
+            if (fo == null || hand == null) return;
+            var par = fo.parent.parent != null ? fo.parent.parent : fo.parent;   // 镜头
+            var wrist = hand.TransformPoint(new Vector3(0.012f * side, 0.07f, -0.004f));
+            var elbow = par.TransformPoint(ElbowC(side) + labElbow + m.rp * 0.5f + (side < 0 ? new Vector3(0, -0.35f * (1 - Mathf.Clamp01(m.lv)), 0) : Vector3.zero));
+            var d = elbow - wrist; float len = d.magnitude;
+            fo.position = wrist;
+            var dz = d / Mathf.Max(0.001f, len);
+            fo.rotation = Quaternion.LookRotation(dz, Vector3.Cross(dz, hand.right * side));
+            fo.localScale = new Vector3(1, 1, len / ForeLen);
+        }
+        // 相对待机姿势：屈伸 ±70°、侧偏 ±40°、旋前旋后 ±95°；多出来的部分交给刀
+        public static Vector3 WristRange = new Vector3(70, 40, 95);
+        static Quaternion WristLimit(Vector3 idle, Vector3 want, out Quaternion spin)
+        {
+            var d = want - idle;
+            var c = new Vector3(Mathf.Clamp(d.x, -WristRange.x, WristRange.x), Mathf.Clamp(d.y, -WristRange.y, WristRange.y), Mathf.Clamp(d.z, -WristRange.z, WristRange.z));
+            var qc = Quaternion.Euler(idle + c);
+            spin = Quaternion.Inverse(qc) * Quaternion.Euler(want);
+            return qc;
+        }
+        static void ApplyKnifeSpin(KnifeParts kp, Vector3 basePos, Quaternion baseRot, Quaternion spin, bool skip)
+        {
+            if (kp == null || skip) return;
+            // 绕握持点（刀柄中段）转：刀在指间翻转，手指保持握拳
+            kp.transform.localRotation = spin * baseRot;
+            kp.transform.localPosition = spin * basePos;
         }
 
         // 每帧：刀模动画（slot == 1）
@@ -542,14 +737,16 @@ namespace RiftSquad
         }
 
         float inspectReq;
+        // 参考视频里各把刀的检视时长
+        public static float KnifeInspectDur(int id) { switch (id) { case 1: return 5.0f; case 8: return 4.4f; case 4: return 2.8f; case 5: return 3.0f; default: return 2.6f; } }
         bool StartInspect()
         {
-            if (slot == 2 || !Alive) return false;
+            if ((slot == 2 && !GunSlot) || !Alive) return false;   // PVP 的 2 号位是手枪，也能检视
             if (drawT < drawDur) return false;
             if (slot == 1 && swingDur > 0 && swingT < swingDur) return false;
-            if (slot == 0 && (reloadT > 0 || ads)) return false;
+            if (slot != 1 && (reloadT > 0 || ads)) return false;
             if (inspectT > 0) return true;    // 已经在检视
-            inspectDur = slot == 1 ? 2.6f : 3.0f; inspectT = inspectDur; lastInspectStep = 0; lastReloadStep = 0;
+            inspectDur = slot == 1 ? KnifeInspectDur(MyKnife.id) : 3.0f; inspectT = inspectDur; lastInspectStep = 0; lastReloadStep = 0;
             return true;
         }
 

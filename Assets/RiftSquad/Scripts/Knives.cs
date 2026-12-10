@@ -18,7 +18,7 @@ namespace RiftSquad
         public static readonly KnifeDef[] All =
         {
             new KnifeDef { id = 0, name = "战术匕首", style = "标准制式", desc = "可靠的军用战术匕首。普通的横切与直刺。", price = 0, light = A(40, 0.45f, 2.2f), heavy = A(90, 1.0f, 2.3f), moveMul = 1.1f },
-            new KnifeDef { id = 1, name = "蝴蝶刀", style = "花式 · 快", desc = "出刀前先甩一圈花刀。稍快，略短。", price = 700, light = A(36, 0.40f, 2.0f), heavy = A(84, 0.95f, 2.1f), moveMul = 1.12f },
+            new KnifeDef { id = 1, name = "蝴蝶刀", style = "花式 · 快", desc = "三段不同方向的连切；重击先甩开刀再直刺。稍快，略短。", price = 700, light = A(36, 0.40f, 2.0f), heavy = A(84, 0.95f, 2.1f), moveMul = 1.12f },
             new KnifeDef { id = 2, name = "太刀", style = "居合 · 长", desc = "拔刀斩，攻击距离最长、可同时斩到多个敌人，但出手慢。", price = 1400, light = A(50, 0.62f, 2.9f, 2), heavy = A(112, 1.25f, 3.1f, 3), moveMul = 1.05f },
             new KnifeDef { id = 3, name = "激光剑", style = "能量 · 中", desc = "能量刃带残光和嗡鸣，可横扫两个目标。", price = 1800, light = A(45, 0.55f, 2.6f, 2), heavy = A(98, 1.1f, 2.7f, 2), moveMul = 1.08f },
             new KnifeDef { id = 4, name = "战斧", style = "重劈 · 慢", desc = "单发伤害最高的过顶重劈，移动稍慢。", price = 1100, light = A(58, 0.72f, 2.4f, 2), heavy = A(135, 1.45f, 2.6f, 3), moveMul = 1.03f },

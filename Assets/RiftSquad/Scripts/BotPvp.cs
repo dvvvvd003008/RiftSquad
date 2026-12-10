@@ -1,4 +1,4 @@
-// 裂隙小队 · PVP 自动测试机器人（只用于私下自动化测试，正式游戏没有机器人）：
+﻿// 裂隙小队 · PVP 自动测试机器人（只用于私下自动化测试，正式游戏没有机器人）：
 // -riftplay 1 -riftmp host|join -riftpvp <模式 1 团队 2 单挑 3 死斗> [-riftpvpmap N] [-riftn 人数] [-rifttime 秒]
 using System.Collections;
 using System.Linq;
@@ -10,8 +10,10 @@ namespace RiftSquad
     {
         public int botPvpHits, botPvpShots;
 
+        public static string pvpShotDir;
         IEnumerator PvpBotRun(string mp, int pvpMode, int pvpMap, int need, float dur)
         {
+            float nextShot = 6; int shotN = 0;
             int errors = 0; var errList = new System.Collections.Generic.List<string>();
             Application.logMessageReceived += (msg, st, type) =>
             {
@@ -50,6 +52,12 @@ namespace RiftSquad
                 var pv = latest.pv;
                 if (latest.ph != lastPh) { phases.Append(latest.ph + "@" + (Time.time - tStart).ToString("0") + " "); lastPh = latest.ph; }
                 if (latest.ph == Phase.MatchEnd) break;
+                if (pvpShotDir != null && Time.time - tStart > nextShot && shotN < 40)
+                {
+                    // 开发用：PVP 对局中定时截图（看描边、对比度、地图）
+                    nextShot += 3.5f; System.IO.Directory.CreateDirectory(pvpShotDir);
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(pvpShotDir, "p" + (shotN++).ToString("00") + "_" + latest.ph + ".png"));
+                }
                 if (pv.round != lastRound) { lastRound = pv.round; rounds++; }
                 float dt = Time.deltaTime;
                 // 购买
@@ -59,7 +67,8 @@ namespace RiftSquad
                     bool ffa = PvpModeNow == PvpMode.FFA;
                     if (ffa && Random.value < 0.3f) pref = prefs[rnd.Next(prefs.Length)];
                     if (me.wP != pref && (ffa || me.money >= want.price + 650)) { Send(new ClientMsg { t = Msg.Buy, i = pref }); buys++; }
-                    else if (me.armor < 100 && me.money >= GameData.KevlarPrice) { Send(new ClientMsg { t = Msg.Buy, i = Sim.BuyKevlar }); buys++; }
+                    else if (me.armor < GameData.HeavyArmor && me.money >= GameData.HelmetPrice + 400) { Send(new ClientMsg { t = Msg.Buy, i = Sim.BuyHelmet }); buys++; }
+                    else if (me.armor < GameData.LightArmor && me.money >= GameData.KevlarPrice) { Send(new ClientMsg { t = Msg.Buy, i = Sim.BuyKevlar }); buys++; }
                     else if (!ffa && me.q < GameData.Kits[me.c].qMax && me.money >= GameData.Kits[me.c].qPrice) { Send(new ClientMsg { t = Msg.Buy, i = Sim.BuyUtil }); buys++; }
                     else if (me.wP < 0 && me.wS == 0 && me.money >= 700) { Send(new ClientMsg { t = Msg.Buy, i = 1 + rnd.Next(2) }); buys++; }
                 }
@@ -97,7 +106,7 @@ namespace RiftSquad
                     if (stuckT > 0.6f) autoMoveDir = (side * 2 - to).normalized;
                     if (ammo <= 0 && GunSlot && reloadT <= 0) { StartReload(); reloads++; }
                     utilT -= dt;
-                    if (utilT <= 0 && dist < 25) { utilT = Random.Range(6f, 14f); if (me.q > 0) { UseSkill(); utils++; } else if (me.eReady) { PvpUseUtil(1); utils++; } }
+                    if (utilT <= 0 && dist < 25) { utilT = Random.Range(6f, 14f); if (me.q > 0) { PvpUseUtil(0, true); utils++; } else if (me.eReady) { PvpUseUtil(1, true); utils++; } }
                     if (Random.value < dt * 0.5f && onGround) TryJump();
                 }
                 else { autoFire = false; autoMoveDir = (-new Vector3(pos.x, 0, pos.z)).normalized; if (stuckT > 0.6f) autoMoveDir = new Vector3(strafe, 0, 0.3f).normalized; if (GunSlot && ammo < MagSize() && reloadT <= 0) { StartReload(); reloads++; } }

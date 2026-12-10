@@ -167,6 +167,7 @@ namespace RiftSquad
                 GUI.DrawTexture(new Rect(cx - sz / 2, 0, sz, sz), texScope);
                 RR(new Rect(cx - 1.5f, cy - 1.5f, 3, 3), new Color(1, 0.2f, 0.2f, 0.95f), 1.5f);
             }
+            if (opticOn > 0) DrawOptic(cx, cy, opticOn);
             // 受击方向
             for (int i = hurtDirs.Count - 1; i >= 0; i--)
             {
@@ -276,7 +277,7 @@ namespace RiftSquad
         {
             float cx = VW / 2, cy = VH / 2;
             var w = CurWeapon;
-            if (me != null && Alive && !scopeOn && (latest.ph == Phase.Round || latest.ph == Phase.Buy))
+            if (me != null && Alive && !scopeOn && opticOn == 0 && (latest.ph == Phase.Round || latest.ph == Phase.Buy))
             {
                 float gap;
                 if (w != null) gap = 4 + PvpSpread(w) * 520 + recoil * 4;
@@ -405,7 +406,7 @@ namespace RiftSquad
             RR(new Rect(hb.x, hb.y, hb.width * hk, hb.height), hk < 0.3f ? GameData.Hex(0xff4d4d) : GameData.Hex(0xe8f0ff), 3);
             var ab = new Rect(hr.x + 180, hr.y + 64, 140, 10);
             RR(ab, new Color(0, 0, 0, 0.6f), 3); RR(new Rect(ab.x, ab.y, ab.width * me.armor / 100f, ab.height), GameData.Hex(0x6ab0ff), 3);
-            Label(new Rect(hr.x + 18, hr.y + 78, 320, 20), cdef.name + (me.helmet ? " · 防弹衣 + 头盔" : me.armor > 0 ? " · 防弹衣" : " · 无护甲"), sTiny, GameData.Hex(0x8890a4));
+            Label(new Rect(hr.x + 18, hr.y + 78, 320, 20), cdef.name + (me.helmet ? " · 重甲" : me.armor > 0 ? " · 轻甲" : " · 无护甲"), sTiny, GameData.Hex(0x8890a4));
             // Q / E
             var qr = new Rect(cx - 170, VH - 96, 160, 76); var er = new Rect(cx + 10, VH - 96, 160, 76);
             bool qOk = mode != PvpMode.FFA && me.q > 0;
@@ -489,7 +490,7 @@ namespace RiftSquad
             float timeLeft = latest.pv.timer;
             if (latest.ph == Phase.Buy) Label(new Rect(r.x + 160, r.y + 28, 400, 24), "购买时间剩余 " + Mathf.CeilToInt(timeLeft) + " 秒 · 按 " + Binds.Name(Act.Buy) + " / Esc 关闭", sSmall, GameData.Hex(0xa8b0c4));
             string[] cats = { "手枪", "冲锋枪 / 霰弹枪", "步枪", "狙击枪 / 机枪", "装备" };
-            int[][] items = { new[] { 0, 1, 2 }, new[] { 3, 4 }, new[] { 5, 6, 7 }, new[] { 8, 9, 10 }, new[] { Sim.BuyKevlar, Sim.BuyHelmet, Sim.BuyUtil } };
+            int[][] items = { new[] { 0, 1, 2 }, new[] { 3, 12, 4 }, new[] { 5, 6, 7, 11 }, new[] { 8, 9, 10 }, new[] { Sim.BuyKevlar, Sim.BuyHelmet, Sim.BuyUtil } };
             float colW = 240, x0 = r.x + 24, y0 = r.y + 76;
             buyHover = -1;
             for (int c = 0; c < cats.Length; c++)
@@ -499,7 +500,8 @@ namespace RiftSquad
                 for (int i = 0; i < items[c].Length; i++)
                 {
                     int id = items[c][i];
-                    var br = new Rect(x, y0 + 30 + i * 104, colW, 96);
+                    float step = items[c].Length > 3 ? 82 : 104;
+                    var br = new Rect(x, y0 + 30 + i * step, colW, step - 8);
                     if (BuyItem(br, id, free)) { Send(new ClientMsg { t = Msg.Buy, i = id }); }
                 }
             }
@@ -515,14 +517,14 @@ namespace RiftSquad
                 StatRow(dr.x + 18, sy, 520, "伤害", w.dmg * w.pellets / 140f, w.pellets > 1 ? w.dmg + "×" + w.pellets : w.dmg.ToString("0"), GameData.Hex(0xff8a5a)); sy += 24;
                 StatRow(dr.x + 18, sy, 520, "射速", Mathf.Clamp01((w.burst > 0 ? w.rate * w.burst : w.rate) / 14f), (w.burst > 0 ? w.rate.ToString("0.0") + " 次点射" : w.rate.ToString("0.0")) + "/s", GameData.Hex(0xffd23d)); sy += 24;
                 StatRow(dr.x + 18, sy, 520, "精准", 1 - Mathf.Clamp01((w.spread + w.moveSpread * 0.5f) / 0.08f), (w.moveSpread < 0.03f ? "移动也稳" : "需要停步"), GameData.Hex(0x7af0ff)); sy += 24;
-                StatRow(dr.x + 18, sy, 520, "穿甲", w.pen, Mathf.RoundToInt(w.pen * 100) + "%", GameData.Hex(0x8ac8ff)); sy += 24;
+                StatRow(dr.x + 18, sy, 520, "爆头", w.H[0] / 260f, w.H[0].ToString("0") + (w.pellets > 1 ? "×" + w.pellets : "") + " / 腿 " + w.Lg[0].ToString("0"), GameData.Hex(0x8ac8ff)); sy += 24;
                 StatRow(dr.x + 18, sy, 520, "移速", (w.speed - 0.7f) / 0.38f, Mathf.RoundToInt(w.speed * 100) + "%", GameData.Hex(0x3dffb0)); sy += 24;
-                Label(new Rect(dr.x + 18, sy + 4, 520, 20), "弹匣 " + w.mag + " · 换弹 " + w.reload + (w.style == WStyle.Pump ? "s / 发" : "s") + (w.zoom > 2 ? " · 狙击镜 " + w.zoom + "×" : ""), sSmall, GameData.Hex(0xa8b0c4));
+                Label(new Rect(dr.x + 18, sy + 4, 520, 20), "弹匣 " + w.mag + " · 换弹 " + w.reload + (w.style == WStyle.Pump ? "s / 发" : "s") + (w.optic == 3 ? " · 狙击镜 " + w.zoom + "×" : w.optic == 2 ? " · " + w.zoom + "× 瞄准镜" : w.optic == 1 ? " · 红点镜" : " · 无瞄具（靠准星）"), sSmall, GameData.Hex(0xa8b0c4));
                 // 击杀所需命中 / TTK（10 米）
                 var tr = new Rect(dr.x + 600, dr.y + 16, 620, 240);
                 Label(new Rect(tr.x, tr.y, 600, 24), "<b>致死所需命中（10 米 · 满血）</b>", sText);
                 string[] zn = { "头部", "身体", "腿部" };
-                string[] an = { "无甲", "防弹衣", "甲 + 头盔" };
+                string[] an = { "无甲", "轻甲", "重甲" };
                 for (int a = 0; a < 3; a++) Label(new Rect(tr.x + 110 + a * 160, tr.y + 32, 150, 22), an[a], sSmall, GameData.Hex(0x8890a4));
                 for (int z = 0; z < 3; z++)
                 {
@@ -536,13 +538,13 @@ namespace RiftSquad
                         Label(cr, "<b>" + n + "</b> 发" + (n > 1 ? "  <color=#8890a4>" + Mathf.RoundToInt(t * 1000) + "ms</color>" : ""), sCenter, n == 1 ? GameData.Hex(0xffb0a0) : Color.white);
                     }
                 }
-                Label(new Rect(tr.x, tr.y + 168, 600, 60), "伤害随距离衰减（每 10 米 ×" + w.r10.ToString("0.00") + "）。打穿护甲的部分按穿甲率计算，护甲也会被打掉。", sSmall, GameData.Hex(0x8890a4));
+                Label(new Rect(tr.x, tr.y + 168, 600, 60), (w.rng.Length > 1 ? "超过 " + w.rng[0] + " 米伤害降低。" : "任何距离伤害不变。") + "护甲每次吸收 66% 伤害，直到耗尽。", sSmall, GameData.Hex(0x8890a4));
             }
             else if (buyHover >= 20)
             {
                 var kit = GameData.Kits[me.c];
-                string t = buyHover == Sim.BuyKevlar ? "防弹衣：100 点护甲，身体受到的伤害按武器穿甲率减免，护甲同时被消耗。" :
-                           buyHover == Sim.BuyHelmet ? "防弹衣 + 头盔：头部也受护甲保护——大部分步枪需要两枪爆头（AK-7 和重狙除外）。已有防弹衣时只需补 $" + GameData.HelmetUpgrade + "。" :
+                string t = buyHover == Sim.BuyKevlar ? "轻甲：25 点护甲。每次中弹由护甲吸收 66% 伤害，直到护甲耗尽。" :
+                           buyHover == Sim.BuyHelmet ? "重甲：50 点护甲，吸收 66% 伤害。步枪身体要多挨一枪；爆头 150 以上的武器照样一枪。已有轻甲只需补 $" + GameData.HelmetUpgrade + "。" :
                            kit.qName + "：" + kit.qDesc;
                 Label(new Rect(dr.x + 18, dr.y + 16, dr.width - 36, 80), t, sText);
             }
@@ -555,8 +557,8 @@ namespace RiftSquad
             var w = GameData.Weapon(id);
             var kit = GameData.Kits[me.c];
             if (w != null) { name = w.name; price = w.price; owned = (w.pistol ? me.wS : me.wP) == w.id; sub = w.cls; }
-            else if (id == Sim.BuyKevlar) { name = "防弹衣"; price = GameData.KevlarPrice; owned = me.armor >= 100; sub = "护甲 100"; }
-            else if (id == Sim.BuyHelmet) { name = "防弹衣 + 头盔"; price = me.armor >= 100 ? GameData.HelmetUpgrade : GameData.HelmetPrice; owned = me.armor >= 100 && me.helmet; sub = "保护头部"; }
+            else if (id == Sim.BuyKevlar) { name = "轻甲"; price = GameData.KevlarPrice; owned = me.armor >= GameData.LightArmor; sub = "护甲 25"; }
+            else if (id == Sim.BuyHelmet) { name = "重甲"; price = me.helmet || me.armor >= GameData.LightArmor ? GameData.HelmetUpgrade : GameData.HelmetPrice; owned = me.armor >= GameData.HeavyArmor; sub = "护甲 50"; }
             else { name = kit.qName; price = kit.qPrice; owned = me.q >= kit.qMax; sub = "Q 投掷物 · 持有 " + me.q + "/" + kit.qMax; if (free) { owned = true; sub = "死斗禁用"; } }
             can = !owned && (free || me.money >= price);
             bool hover = r.Contains(Event.current.mousePosition);
@@ -566,17 +568,48 @@ namespace RiftSquad
             RRB(r, owned ? A(MONEY, 0.8f) : A(acc, hover ? 0.9f : can ? 0.35f : 0.12f), hover ? 2 : 1, 8);
             Fill(new Rect(r.x + 8, r.y + 12, 3, r.height - 24), can || owned ? acc : new Color(0.3f, 0.3f, 0.35f));
             Label(new Rect(r.x + 20, r.y + 10, r.width - 26, 26), "<b>" + name + "</b>", sText, can || owned ? Color.white : GameData.Hex(0x6a7080));
-            Label(new Rect(r.x + 20, r.y + 38, r.width - 26, 20), sub, sTiny, GameData.Hex(0x8890a4));
+            if (r.height >= 90) Label(new Rect(r.x + 20, r.y + 38, r.width - 26, 20), sub, sTiny, GameData.Hex(0x8890a4));
             string ps = owned ? "已拥有" : free ? "免费" : "$" + price;
-            Label(new Rect(r.x + 20, r.y + 62, r.width - 30, 26), ps, sText, owned ? MONEY : can ? MONEY : GameData.Hex(0xff6a5a));
+            float py = r.height < 90 ? 48 : 62; Label(new Rect(r.x + 20, r.y + py, r.width - 30, 26), ps, sText, owned ? MONEY : can ? MONEY : GameData.Hex(0xff6a5a));
             if (w != null)
             {
-                int hk = GameData.ShotsToKill(w, 0, 10, true, true), bk = GameData.ShotsToKill(w, 1, 10, true, false);
-                Label(new Rect(r.x + 90, r.y + 64, r.width - 100, 22), "爆头 " + hk + " · 身体 " + bk, sRight, GameData.Hex(0x8890a4));
+                int hk = GameData.ShotsToKill(w, 0, 10, true, true), bk = GameData.ShotsToKill(w, 1, 10, true, true);
+                Label(new Rect(r.x + 90, r.y + py + 2, r.width - 100, 22), "爆头 " + hk + " · 身体 " + bk, sRight, GameData.Hex(0x8890a4));
             }
             bool click = GUI.Button(r, GUIContent.none, GUIStyle.none);
             if (click && !can) Sfx.Play("empty", 0.5f);
             return click && can;
+        }
+
+        // 红点 / 中倍镜：开镜后隐藏枪模，画一个干净、不挡视野的镜内画面
+        void DrawOptic(float cx, float cy, int kind)
+        {
+            var acc = CurWeapon != null ? Models.WeaponAccent(CurWeapon.id) : Color.white;
+            if (kind == 2)
+            {
+                float rad = VH * 0.47f;
+                // 镜筒外的暗角：四周压暗但不全黑，保留余光
+                var dark = new Color(0, 0, 0, 0.82f);
+                Fill(new Rect(0, 0, cx - rad, VH), dark); Fill(new Rect(cx + rad, 0, VW - cx - rad, VH), dark);
+                GUI.color = dark; GUI.DrawTexture(new Rect(cx - rad, cy - rad, rad * 2, rad * 2), texScope); GUI.color = Color.white;
+                // 十字 + 中心 V 形
+                var lc = new Color(0.05f, 0.05f, 0.05f, 0.85f);
+                Fill(new Rect(cx - rad, cy - 0.75f, rad - 46, 1.5f), lc); Fill(new Rect(cx + 46, cy - 0.75f, rad - 46, 1.5f), lc);
+                Fill(new Rect(cx - 0.75f, cy + 46, 1.5f, rad - 46), lc);
+                var m = GUI.matrix; var rc = new Color(acc.r, acc.g, acc.b, 0.95f);
+                GUIUtility.RotateAroundPivot(40, new Vector2(cx * S, cy * S)); Fill(new Rect(cx - 0.9f, cy, 1.8f, 14), rc); GUI.matrix = m;
+                GUIUtility.RotateAroundPivot(-40, new Vector2(cx * S, cy * S)); Fill(new Rect(cx - 0.9f, cy, 1.8f, 14), rc); GUI.matrix = m;
+                RR(new Rect(cx - 1.5f, cy - 1.5f, 3, 3), rc, 1.5f);
+            }
+            else
+            {
+                // 红点镜：细框 + 发光红点，几乎不挡视野
+                float w = 300, h = 230;
+                RRB(new Rect(cx - w / 2, cy - h / 2, w, h), new Color(0.05f, 0.06f, 0.08f, 0.9f), 6, 18);
+                Fill(new Rect(cx - w / 2 - 40, cy + h / 2 - 2, w + 80, 70), new Color(0.06f, 0.07f, 0.09f, 0.95f));
+                GlowAt(new Vector2(cx, cy), 18, new Color(1, 0.15f, 0.1f, 0.5f));
+                RR(new Rect(cx - 2.5f, cy - 2.5f, 5, 5), new Color(1, 0.25f, 0.2f, 1), 2.5f);
+            }
         }
 
         // ================= 计分板 / 结算 =================

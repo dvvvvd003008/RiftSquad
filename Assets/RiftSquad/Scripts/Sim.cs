@@ -39,7 +39,7 @@ namespace RiftSquad
     public class SMarker { public float x, z, t; public bool boss; }
     public class SSpawn { public float at; public int type; public bool elite, boss, marked, hasPos; public float x, z; }
 
-    public class DmgOpt { public bool crit, head, noProc, burn; }
+    public class DmgOpt { public bool crit, head, noProc, burn, gun; }
 
     public partial class Sim
     {
@@ -198,6 +198,9 @@ namespace RiftSquad
             if (floor >= 2) pool.Add(new KeyValuePair<int, float>(GameData.Bomber, 2));
             if (floor >= 3) pool.Add(new KeyValuePair<int, float>(GameData.Drone, 2));
             if (floor >= 4) pool.Add(new KeyValuePair<int, float>(GameData.Brute, 0.9f + floor * 0.08f));
+            if (floor >= 2) pool.Add(new KeyValuePair<int, float>(GameData.Splitter, 1.3f));
+            if (floor >= 3) pool.Add(new KeyValuePair<int, float>(GameData.Phaser, 1.4f));
+            if (floor >= 5) pool.Add(new KeyValuePair<int, float>(GameData.Warden, 0.7f));
             float tw = pool.Sum(kv => kv.Value);
             float t = 1;
             while (budget > 0)
@@ -373,11 +376,17 @@ namespace RiftSquad
             float bonus = GameData.BossAt(floor) >= 0 ? 2 : 1;
             for (int k = 0; k < 3 + p.stats.extraOffer && avail.Count > 0; k++)
             {
-                var ws = avail.Select(i => { var u = GameData.Upgrades[i]; int tn; tagN.TryGetValue(u.tag, out tn); return GameData.RarityWeight[u.rarity] * (u.rarity >= 3 ? bonus : 1) * (u.only >= 0 ? 1.6f : 1) * Mathf.Min(2.5f, 1 + 0.3f * tn) * (string.IsNullOrEmpty(u.req) ? 1 : 1.8f); }).ToList();
+                var ws = avail.Select(i => { var u = GameData.Upgrades[i]; int tn; tagN.TryGetValue(u.tag, out tn); return GameData.RarityWeight[u.rarity] * (u.rarity >= 3 ? bonus : 1) * (u.only >= 0 ? 3f : 1) * Mathf.Min(2.5f, 1 + 0.3f * tn) * (string.IsNullOrEmpty(u.req) ? 1 : 1.8f); }).ToList();
                 float roll = R01() * ws.Sum(); int idx = 0;
                 for (; idx < ws.Count; idx++) { roll -= ws[idx]; if (roll <= 0) break; }
                 idx = Mathf.Min(idx, avail.Count - 1);
                 outList.Add(avail[idx]); avail.RemoveAt(idx);
+            }
+            // 每次三选一至少保底一张角色专属卡（还有能拿的专属卡时）
+            if (outList.Count > 0 && !outList.Any(i => GameData.Upgrades[i].only >= 0))
+            {
+                var ex = avail.Where(i => GameData.Upgrades[i].only >= 0).ToList();
+                if (ex.Count > 0) outList[outList.Count - 1] = ex[Mathf.Min(ex.Count - 1, (int)(R01() * ex.Count))];
             }
             return outList;
         }
@@ -526,7 +535,7 @@ namespace RiftSquad
                     if (s.everyNth > 0 && (++p.hitN % 3 == 0)) dmg *= 1 + s.everyNth;
                     if (phantom && s.phantomHeal > 0) HealPlayer(p, dmg * s.phantomHeal);
                     float ex0 = e.x, ez0 = e.z, ey0 = e.y;
-                    DamageEnemy(e, dmg, p, new DmgOpt { crit = crit, head = isHead });
+                    DamageEnemy(e, dmg, p, new DmgOpt { crit = crit, head = isHead, gun = true });
                     if (s.ricochet > 0 && R01() < s.ricochet)
                     {
                         SEnemy rb = null; float rbd = 100;
@@ -624,6 +633,7 @@ namespace RiftSquad
             if (p != null && !o.noProc)
             {
                 if (p.stats.chain > 0 && R01() < p.stats.chain) ChainLightning(e, dmg * 0.5f, p);
+                if (o.gun && p.stats.arc > 0 && R01() < p.stats.arc) ArcLightning(e, dmg, p);
                 if (p.stats.explosive > 0 && R01() < p.stats.explosive) Explode(e.x, e.y + 0.8f, e.z, 3.2f * p.stats.boomR, dmg * 0.7f + 10, p, e, 0);
             }
             if (p != null && p.stats.exec > 0 && e.hp > 0 && !d.boss && e.hp < e.mhp * p.stats.exec)
@@ -646,6 +656,34 @@ namespace RiftSquad
                     }
                 }
             }
+        }
+
+        // 伏特专属「连锁闪电」：从被打中的敌人跳向附近敌人，每跳伤害按 arcDmg 衰减
+        void ArcLightning(SEnemy src, float dmg, SPlayer p)
+        {
+            var s = p.stats;
+            var pts = new List<Vector3> { new Vector3(src.x, src.y + 1, src.z) };
+            var cur = src; var hit = new HashSet<int> { src.id };
+            float dd = dmg, r2 = s.arcRange * s.arcRange; int refund = 0;
+            for (int j = 0; j < s.arcJumps; j++)
+            {
+                SEnemy best = null; float bd = r2;
+                foreach (var e in enemies.Values)
+                {
+                    if (hit.Contains(e.id)) continue;
+                    float d = D2(e.x, e.z, cur.x, cur.z);
+                    if (d < bd) { bd = d; best = e; }
+                }
+                if (best == null) break;
+                hit.Add(best.id);
+                dd *= Mathf.Min(1, s.arcDmg);
+                pts.Add(new Vector3(best.x, best.y + 1, best.z));
+                if (s.arcSlow > 0) { best.slowT = 1.5f; best.slow = Mathf.Max(best.slow, s.arcSlow); }
+                DamageEnemy(best, dd * Mathf.Max(1, s.arcDmg), p, new DmgOpt { noProc = true });
+                if (!enemies.ContainsKey(best.id)) refund += Mathf.RoundToInt(s.arcRefund);
+                cur = best;
+            }
+            if (pts.Count > 1) Ev(new Ev { k = EvK.Chain, f = 2, p = p.id, v = refund, pts = pts });
         }
 
         void ChainLightning(SEnemy src, float dmg, SPlayer p)
@@ -717,6 +755,13 @@ namespace RiftSquad
                 if (p.stats.corpseBoom > 0 && !d.boss) Explode(e.x, e.y + 0.6f, e.z, 3.5f, e.mhp * p.stats.corpseBoom, p, e, 0);
             }
             if (e.type == GameData.Bomber) Explode(e.x, 0.6f, e.z, d.blast, d.dmg * e.dmgMul, null, e, d.dmg * e.dmgMul * 0.6f);
+            if (e.type == GameData.Splitter)
+            {
+                // 分裂囊虫：死后囊袋破开，放出 3 只爬行者（精英放 4 只）
+                Ev(new Ev { k = EvK.Splash, x = e.x, z = e.z });
+                int kids = e.elite ? 4 : 3;
+                for (int i = 0; i < kids; i++) { float a = i * Mathf.PI * 2 / kids + R01(); spawnQueue.Add(new SSpawn { at = 0.05f + i * 0.06f, type = GameData.Crawler, hasPos = true, x = e.x + Mathf.Cos(a) * 1.1f, z = e.z + Mathf.Sin(a) * 1.1f }); }
+            }
             float drop = d.boss || e.elite ? 1 : 0.07f + (e.type == GameData.Brute ? 0.25f : 0) + (p != null ? p.stats.dropBonus : 0);
             if (R01() < drop)
             {
@@ -936,7 +981,8 @@ namespace RiftSquad
                 float spd = d.spd * e.spdMul * (e.slowT > 0 ? 1 - e.slow : 1);
                 float mx = 0, mz = 0;
 
-                if (e.type == GameData.Crawler || e.type == GameData.Brute)
+                if (e.type == GameData.Phaser && PhaserBlink(e, tgt, dist, ux, uz, dt)) { CollideEnemy(e); continue; }
+                if (e.type == GameData.Crawler || e.type == GameData.Brute || e.type == GameData.Phaser || e.type == GameData.Splitter)
                 {
                     if (e.wind > 0)
                     {
@@ -947,7 +993,7 @@ namespace RiftSquad
                             if (dist < d.range + 0.6f && Mathf.Abs(tgt.y - e.y) < 2.5f) HurtPlayer(tgt, d.dmg * e.dmgMul, e.x, e.z, e);
                         }
                     }
-                    else if (dist < d.range && e.atkCd <= 0) e.wind = e.type == GameData.Brute ? 0.55f : 0.3f;
+                    else if (dist < d.range && e.atkCd <= 0) e.wind = e.type == GameData.Brute ? 0.55f : e.type == GameData.Splitter ? 0.4f : 0.3f;
                     else
                     {
                         float s = spd;
@@ -970,6 +1016,14 @@ namespace RiftSquad
                     }
                     else if (dist < 2.4f) e.wind = 0.55f;
                     else { mx = ux * spd; mz = uz * spd; }
+                }
+                else if (e.type == GameData.Warden)
+                {
+                    // 愈合图腾：躲在后排（保持 ~14 米），每 4.5 秒给 9 米内的同伴回 25% 血；自己不攻击，所以要优先打掉
+                    if (dist > d.pref + 3) { mx = ux * spd; mz = uz * spd; }
+                    else if (dist < d.pref - 3) { mx = -ux * spd; mz = -uz * spd; }
+                    else { float sgn = e.id % 2 == 1 ? 1 : -1; mx = -uz * spd * 0.5f * sgn; mz = ux * spd * 0.5f * sgn; }
+                    if (e.atkCd <= 0) { e.atkCd = d.cd; WardenPulse(e); }
                 }
                 else if (e.type == GameData.Spitter || e.type == GameData.Drone)
                 {
@@ -1126,9 +1180,54 @@ namespace RiftSquad
             e.stuckClock = 0;
             float moved = float.IsNaN(e.sx) ? 99 : Mathf.Sqrt(D2(e.x, e.z, e.sx, e.sz));
             e.sx = e.x; e.sz = e.z;
-            bool ranged = e.type == GameData.Spitter || e.type == GameData.Drone;
+            bool ranged = e.type == GameData.Spitter || e.type == GameData.Drone || e.type == GameData.Warden;
             if (tgt != null && moved < 0.6f && e.stun <= 0 && dist > (ranged ? 30 : 4)) e.stuckN++; else e.stuckN = 0;
             if (e.stuckN >= 3) { e.stuckN = 0; Relocate(e); }
+        }
+
+        // 相位潜行者：每隔几秒先在目标身后亮起预警圈，0.45 秒后闪现过去再出手（state 1 = 正在蓄力闪现）
+        bool PhaserBlink(SEnemy e, SPlayer tgt, float dist, float ux, float uz, float dt)
+        {
+            if (e.state == 1)
+            {
+                e.orbit -= dt;
+                if (e.orbit <= 0 && e.tx.Count > 0)
+                {
+                    Ev(new Ev { k = EvK.Splash, x = e.x, z = e.z });
+                    e.x = e.tx[0].x; e.z = e.tx[0].y; e.state = 0; e.charge = 0;
+                    Ev(new Ev { k = EvK.Splash, x = e.x, z = e.z });
+                    e.atkCd = 0; e.wind = 0.32f;
+                }
+                return true;
+            }
+            if (tgt == null) return false;
+            e.charge -= dt;
+            if (e.charge < -4.5f && e.wind <= 0 && dist > 5 && dist < 22)
+            {
+                for (int k = 0; k < 6; k++)
+                {
+                    float a = Mathf.Atan2(uz, ux) + Rand(-0.9f, 0.9f);
+                    float x = tgt.x + Mathf.Cos(a) * 2.2f, z = tgt.z + Mathf.Sin(a) * 2.2f;
+                    if (Mathf.Abs(x) > map.half - 1 || Mathf.Abs(z) > map.half - 1 || GameData.InsideObstacle(x, z, 0.5f, map.obs, 0.3f)) continue;
+                    e.tx.Clear(); e.tx.Add(new Vector2(x, z)); e.state = 1; e.orbit = 0.45f;
+                    Ev(new Ev { k = EvK.Tele, x = x, z = z, r = 1.3f, a = 0.45f });
+                    return true;
+                }
+                e.charge = -3;
+            }
+            return false;
+        }
+        // 愈合图腾的脉冲：用绿色电弧连到每个被治疗的同伴
+        void WardenPulse(SEnemy e)
+        {
+            var pts = new List<Vector3>(); int n = 0;
+            foreach (var q in enemies.Values)
+            {
+                if (q == e || Def(q).boss || q.hp >= q.mhp || D2(q.x, q.z, e.x, e.z) > 81) continue;
+                q.hp = Mathf.Min(q.mhp, q.hp + q.mhp * 0.25f); n++;
+                Ev(new Ev { k = EvK.Chain, f = 1, pts = new List<Vector3> { new Vector3(e.x, e.y + 1.9f, e.z), new Vector3(q.x, q.y + 1, q.z) } });
+            }
+            Ev(new Ev { k = EvK.Tele, x = e.x, z = e.z, r = 9, a = 0.35f });
         }
 
         void Relocate(SEnemy e)
@@ -1170,18 +1269,58 @@ namespace RiftSquad
             e.t += dt;
             if (e.type == GameData.Colossus)
             {
+                // 裂隙巨像：近身横扫 / 震地 / 三连震地 / 冲撞 / 落石 / 弹幕环 / 召唤。每招都有地面预警，半血后更快更凶。
+                float cdMul = enraged ? 0.6f : 1;
                 if (tgt != null && e.atk == 0)
                 {
                     float dx = tgt.x - e.x, dz = tgt.z - e.z, dist = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
                     e.yaw = Mathf.Atan2(dx, dz);
-                    float sp = d.spd * (enraged ? 1.4f : 1);
-                    if (dist > 4) { e.x += dx / dist * sp * dt; e.z += dz / dist * sp * dt; }
+                    float sp = d.spd * (enraged ? 1.45f : 1);
+                    if (dist > 3.5f) { var v = Steer(e, dx / dist * sp, dz / dist * sp, tgt); e.x += v.x * dt; e.z += v.y * dt; }
                 }
-                if (e.atk == 0 && e.atkCd <= 0)
+                if (e.atk == 0 && e.atkCd <= 0 && tgt != null)
                 {
-                    float r = R01();
-                    e.atk = r < 0.4f ? 1 : r < 0.75f ? 2 : 3; e.wind = e.atk == 1 ? 1.3f : 0.6f; e.state = 0;
-                    if (e.atk == 1) Ev(new Ev { k = EvK.Tele, x = e.x, z = e.z, r = 10, a = 1.3f });
+                    float dist = Mathf.Sqrt(D2(tgt.x, tgt.z, e.x, e.z));
+                    float r = R01(); e.state = 0;
+                    if (dist < 6.5f && r < 0.55f) e.atk = 6;                      // 近身横扫
+                    else if (dist > 9 && r < 0.35f) e.atk = 4;                    // 冲撞
+                    else { r = R01(); e.atk = r < 0.2f ? 1 : r < 0.38f ? 7 : r < 0.58f ? 2 : r < 0.82f ? 5 : r < 0.9f ? 4 : 3; }
+                    if (e.atk == 3 && enemies.Count > 10) e.atk = 5;
+                    switch (e.atk)
+                    {
+                        case 1: e.wind = enraged ? 0.9f : 1.15f; Ev(new Ev { k = EvK.Tele, x = e.x, z = e.z, r = 10, a = e.wind }); break;
+                        case 2: e.wind = 0.55f; break;
+                        case 3: e.wind = 0.7f; Ev(new Ev { k = EvK.Roar, e = e.id, x = e.x, z = e.z }); break;
+                        case 4:
+                        {
+                            e.wind = enraged ? 0.7f : 0.9f;
+                            float dx = tgt.x - e.x, dz = tgt.z - e.z, l = Mathf.Max(0.01f, Mathf.Sqrt(dx * dx + dz * dz));
+                            e.tx.Clear(); e.tx.Add(new Vector2(dx / l, dz / l));
+                            for (int i = 1; i <= 6; i++) Ev(new Ev { k = EvK.Tele, x = e.x + dx / l * i * 3, z = e.z + dz / l * i * 3, r = 2.4f, a = e.wind + 0.15f * i });
+                            Ev(new Ev { k = EvK.Roar, e = e.id, x = e.x, z = e.z });
+                            break;
+                        }
+                        case 5:
+                            e.wind = 0.4f;
+                            foreach (var p in AlivePlayers())
+                                for (int i = 0; i < (enraged ? 5 : 3); i++)
+                                {
+                                    float x = p.x + (i == 0 ? 0 : Rand(-4.5f, 4.5f)), z = p.z + (i == 0 ? 0 : Rand(-4.5f, 4.5f));
+                                    Ev(new Ev { k = EvK.Tele, x = x, z = z, r = 2.2f, a = 1.25f });
+                                    int id = NewId();
+                                    proj[id] = new SProj { id = id, x = x, y = 19, z = z, vy = -15, dmg = 24 * e.dmgMul, life = 3, r = 1.9f, kind = 2 };
+                                }
+                            break;
+                        case 6:
+                        {
+                            e.wind = enraged ? 0.45f : 0.6f;
+                            float fx = Mathf.Sin(e.yaw), fz = Mathf.Cos(e.yaw);
+                            e.tx.Clear(); e.tx.Add(new Vector2(e.x + fx * 3.2f, e.z + fz * 3.2f));
+                            Ev(new Ev { k = EvK.Tele, x = e.tx[0].x, z = e.tx[0].y, r = 5f, a = e.wind });
+                            break;
+                        }
+                        case 7: e.wind = 0.75f; e.tx.Clear(); e.tx.Add(new Vector2(tgt.x, tgt.z)); Ev(new Ev { k = EvK.Tele, x = tgt.x, z = tgt.z, r = 6, a = 0.75f }); break;
+                    }
                 }
                 if (e.atk != 0)
                 {
@@ -1190,27 +1329,68 @@ namespace RiftSquad
                     {
                         Ev(new Ev { k = EvK.Boom, x = e.x, y = 0.3f, z = e.z, r = 10, f = 32 });
                         foreach (var p in Players.ToList()) if (D2(p.x, p.z, e.x, e.z) < 100 && p.y < 0.9f) HurtPlayer(p, d.dmg * e.dmgMul, e.x, e.z);
-                        e.atk = 0; e.atkCd = enraged ? 1.6f : 2.6f;
+                        e.atk = 0; e.atkCd = 1.6f * cdMul;
                     }
                     else if (e.atk == 2 && e.wind <= 0)
                     {
-                        int k = enraged ? 20 : 14;
+                        int k = enraged ? 22 : 16;
                         for (int i = 0; i < k; i++)
                         {
-                            float a = (i / (float)k) * Mathf.PI * 2 + e.state * 0.2f;
-                            FireProj(e, e.x + Mathf.Cos(a) * 10, 1.2f, e.z + Mathf.Sin(a) * 10, 13, 12 * e.dmgMul, 2.5f, 0.5f, 2);
+                            float a = (i / (float)k) * Mathf.PI * 2 + e.state * 0.19f;
+                            FireProj(e, e.x + Mathf.Cos(a) * 10, 1.2f, e.z + Mathf.Sin(a) * 10, 14, 12 * e.dmgMul, 2.5f, 0.5f, 2);
                         }
-                        e.state++; e.wind = 0.5f;
-                        if (e.state >= 3) { e.atk = 0; e.atkCd = enraged ? 1.5f : 2.4f; }
+                        e.state++; e.wind = 0.42f;
+                        if (e.state >= (enraged ? 4 : 3)) { e.atk = 0; e.atkCd = 1.5f * cdMul; }
                     }
                     else if (e.atk == 3 && e.wind <= 0)
                     {
                         for (int i = 0; i < 2 + n; i++) { var v = FindSpawn(10); spawnQueue.Add(new SSpawn { at = 1, type = R01() < 0.6f ? GameData.Crawler : GameData.Bomber, x = v.x, z = v.y, hasPos = true }); }
-                        e.atk = 0; e.atkCd = 2.5f;
+                        e.atk = 0; e.atkCd = 1.4f * cdMul;
+                    }
+                    else if (e.atk == 4 && e.wind <= 0)
+                    {
+                        // 冲撞：1.1 秒内高速直冲，撞到的人吃伤害并被击退
+                        if (e.state == 0) { e.state = 1; e.charge = 1.1f; }
+                        var dir = e.tx.Count > 0 ? e.tx[0] : new Vector2(Mathf.Sin(e.yaw), Mathf.Cos(e.yaw));
+                        e.charge -= dt;
+                        e.x += dir.x * 16 * dt; e.z += dir.y * 16 * dt;
+                        foreach (var p in Players.ToList())
+                        {
+                            int bit = 1 << (p.id & 15);
+                            if ((e.state & (bit << 1)) != 0 || D2(p.x, p.z, e.x, e.z) > (d.r + 1.1f) * (d.r + 1.1f) || p.y > 2) continue;
+                            e.state |= bit << 1;
+                            HurtPlayer(p, 30 * e.dmgMul, e.x, e.z);
+                        }
+                        bool wall = GameData.InsideObstacle(e.x + dir.x * (d.r + 0.4f), e.z + dir.y * (d.r + 0.4f), 0.5f, map.obs);
+                        if (e.charge <= 0 || wall)
+                        {
+                            Ev(new Ev { k = EvK.Boom, x = e.x, y = 0.3f, z = e.z, r = 5, f = 32 });
+                            foreach (var p in Players.ToList()) if (D2(p.x, p.z, e.x, e.z) < 25 && p.y < 0.9f) HurtPlayer(p, 18 * e.dmgMul, e.x, e.z);
+                            e.atk = 0; e.charge = 0; e.atkCd = (wall ? 1.9f : 1.3f) * cdMul; if (wall) e.stun = 0.9f;
+                        }
+                    }
+                    else if (e.atk == 5 && e.wind <= 0) { e.atk = 0; e.atkCd = 1.2f * cdMul; }
+                    else if (e.atk == 6 && e.wind <= 0)
+                    {
+                        var c = e.tx.Count > 0 ? e.tx[0] : new Vector2(e.x, e.z);
+                        Ev(new Ev { k = EvK.Boom, x = c.x, y = 0.6f, z = c.y, r = 5, f = 32 });
+                        foreach (var p in Players.ToList()) if (D2(p.x, p.z, c.x, c.y) < 25 && p.y < 2.2f) HurtPlayer(p, 26 * e.dmgMul, e.x, e.z);
+                        e.state++;
+                        if (enraged && e.state < 2) { e.wind = 0.45f; float fx = Mathf.Sin(e.yaw), fz = Mathf.Cos(e.yaw); if (tgt != null) e.yaw = Mathf.Atan2(tgt.x - e.x, tgt.z - e.z); fx = Mathf.Sin(e.yaw); fz = Mathf.Cos(e.yaw); e.tx[0] = new Vector2(e.x + fx * 3.2f, e.z + fz * 3.2f); Ev(new Ev { k = EvK.Tele, x = e.tx[0].x, z = e.tx[0].y, r = 5, a = 0.45f }); }
+                        else { e.atk = 0; e.atkCd = 0.9f * cdMul; }
+                    }
+                    else if (e.atk == 7 && e.wind <= 0)
+                    {
+                        // 追踪三连震地：每次砸在目标脚下，半径 6
+                        var c = e.tx.Count > 0 ? e.tx[0] : new Vector2(e.x, e.z);
+                        Ev(new Ev { k = EvK.Boom, x = c.x, y = 0.3f, z = c.y, r = 6, f = 32 });
+                        foreach (var p in Players.ToList()) if (D2(p.x, p.z, c.x, c.y) < 36 && p.y < 0.9f) HurtPlayer(p, 20 * e.dmgMul, c.x, c.y);
+                        e.state++;
+                        if (e.state < 3 && tgt != null) { e.wind = enraged ? 0.5f : 0.65f; e.tx[0] = new Vector2(tgt.x, tgt.z); Ev(new Ev { k = EvK.Tele, x = tgt.x, z = tgt.z, r = 6, a = e.wind }); }
+                        else { e.atk = 0; e.atkCd = 1.3f * cdMul; }
                     }
                 }
-            }
-            else if (e.type == GameData.Queen)
+            }            else if (e.type == GameData.Queen)
             {
                 float cx = tgt != null ? tgt.x : 0, cz = tgt != null ? tgt.z : 0;
                 e.orbit += dt * (enraged ? 0.55f : 0.4f);
