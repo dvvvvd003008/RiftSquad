@@ -141,7 +141,7 @@ namespace RiftSquad
                 TubeObj(aim, elbow, hand + (elbow - hand).normalized * 0.09f * aw, 0.052f * aw, 0.036f * aw, suit);
                 Limb(aim, elbow + new Vector3(0, 0.05f * aw, 0), Vector3.Lerp(elbow, hand, 0.7f) + new Vector3(0, 0.05f * aw, 0), 0.1f * aw, 0.03f, shell);
                 // 有关节的手（三节指骨 + 对掌拇指 + 腕关节 / 护腕），握把中心正好落在 hand 上
-                BuildHand(aim, hand + new Vector3(0.029f * s, 0, -0.04f) * aw, Quaternion.identity, s, cid, HandPose.Fist, aw * 1.05f);
+                BuildHand(aim, hand + new Vector3(0.029f * s, 0, -0.04f) * aw, Quaternion.identity, s, cid, HandPose.Fist, aw * 1.05f, fp: false);
             };
             Arm(-1, gR); Arm(1, gL);
 

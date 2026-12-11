@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace RiftSquad
 {
-    public class HandBones : MonoBehaviour
+    public partial class HandBones : MonoBehaviour
     {
         public Transform[] fingers = new Transform[12];   // [指 * 3 + 节]
         public Transform[] thumb = new Transform[3];
@@ -64,7 +64,7 @@ namespace RiftSquad
         static readonly float[] FingerZ = { 0.043f, 0.046f, 0.044f, 0.039f };       // 掌指关节沿 z 的位置（中指最靠前）
 
         // 造一只手。at / rot：在 parent 里的位置和朝向（rot 作用在上面那套本地坐标上）；sc 缩放；pose 初始姿势
-        public static HandBones BuildHand(Transform parent, Vector3 at, Quaternion rot, int side, int cid, HandPose pose, float sc = 1, bool wristCuff = true)
+        public static HandBones BuildHand(Transform parent, Vector3 at, Quaternion rot, int side, int cid, HandPose pose, float sc = 1, bool wristCuff = true, bool fp = true)
         {
             Material glove, plate, sleeve, accent, glow; HandMats(cid, out glove, out plate, out sleeve, out accent, out glow);
             var h = new GameObject(side > 0 ? "handR" : "handL").transform; h.SetParent(parent, false); h.localPosition = at; h.localRotation = rot; h.localScale = Vector3.one * sc;
@@ -119,6 +119,7 @@ namespace RiftSquad
                 }
                 KM.Obj(w, "wristJ", wb, new[] { glove, plate, accent, glow });
             }
+            if (fp && UseKaneHands(cid)) AttachKaneHand(hb, side);
             hb.Pose(pose);
             return hb;
         }

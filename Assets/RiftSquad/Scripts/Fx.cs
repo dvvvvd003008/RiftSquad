@@ -321,8 +321,11 @@ namespace RiftSquad
         static Shells inst; static Material brass, red;
         readonly List<S> list = new List<S>();
         public static int spawned;   // 测试用计数
+        // 弹壳审计：换弹期间 / 开火期间分别生成了多少（Game 设置 inReload）
+        public static System.Func<bool> inReload; public static int reloadSpawned, fireSpawned;
         public static void Spawn(Vector3 p, Vector3 v, Quaternion rot, float groundY, bool shotgun)
         {
+            if (inReload != null && inReload()) reloadSpawned++; else fireSpawned++;
             spawned++;
             if (inst == null) { var g = new GameObject("Shells"); DontDestroyOnLoad(g); inst = g.AddComponent<Shells>(); }
             if (brass == null)
@@ -334,7 +337,8 @@ namespace RiftSquad
             foreach (var q in inst.list) if (q.life <= 0) { s = q; break; }
             if (s == null)
             {
-                if (inst.list.Count >= 40) { s = inst.list[0]; inst.list.RemoveAt(0); inst.list.Add(s); }
+                if (inst.list.Count >= 18) {   // 同时最多 18 个（以前 40 个、每个留 2.5 秒：扫完一梭子再换弹，脚下一大堆弹壳）
+                    s = inst.list[0]; inst.list.RemoveAt(0); inst.list.Add(s); }
                 else
                 {
                     var go = new GameObject("shell"); go.transform.SetParent(inst.transform, false);
@@ -345,10 +349,10 @@ namespace RiftSquad
             }
             s.t.GetComponent<MeshFilter>().sharedMesh = shotgun ? MeshGen.Prism(8, 0.012f, 0.06f) : MeshGen.Prism(8, 0.006f, 0.03f);
             s.t.GetComponent<MeshRenderer>().sharedMaterial = shotgun ? red : brass;
-            s.t.gameObject.SetActive(true);
+            s.t.gameObject.SetActive(true); s.t.localScale = Vector3.one;
             s.t.position = p; s.t.rotation = rot * Quaternion.Euler(0, 0, 90);
             s.v = v; s.spin = new Vector3(Random.Range(-900, 900), Random.Range(-900, 900), Random.Range(-1400, 1400));
-            s.life = 2.5f; s.groundY = groundY; s.bounced = false;
+            s.life = 1.6f; s.groundY = groundY; s.bounced = false;
         }
         void Update()
         {
@@ -363,11 +367,12 @@ namespace RiftSquad
                 if (p.y < s.groundY + 0.01f)
                 {
                     p.y = s.groundY + 0.01f;
-                    if (s.v.y < -1.5f) { s.v = new Vector3(s.v.x * 0.5f, -s.v.y * 0.35f, s.v.z * 0.5f); s.spin *= 0.5f; if (!s.bounced) { s.bounced = true; Sfx.Play("shell", 0.25f); } }
+                    if (s.v.y < -1.5f) { s.v = new Vector3(s.v.x * 0.5f, -s.v.y * 0.35f, s.v.z * 0.5f); s.spin *= 0.5f; if (!s.bounced) { s.bounced = true; Sfx.Play("shell", 0.25f); s.life = Mathf.Min(s.life, 0.7f); } }
                     else { s.v = new Vector3(s.v.x * 0.9f, 0, s.v.z * 0.9f); s.spin *= 0.9f; }
                 }
                 s.t.position = p;
                 s.t.Rotate(s.spin * dt, Space.Self);
+                s.t.localScale = Vector3.one * Mathf.Clamp01(s.life / 0.25f);   // 最后 0.25 秒缩小消失
             }
         }
     }

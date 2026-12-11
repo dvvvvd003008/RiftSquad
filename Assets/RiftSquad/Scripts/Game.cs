@@ -341,9 +341,24 @@ namespace RiftSquad
             dashDir = d.normalized; dashT = 0.17f; dashCd = 2.4f * myStats.dashCdMul;
             Sfx.Play("dash");
         }
+        // 弹壳审计（日志）：每次换弹开始时，报告上一段时间的开枪数 / 开火弹壳数 / 换弹弹壳数
+        public int shotsSinceAudit, lastAllowR; public static int auditBad;
+        void ShellAudit()
+        {
+            if (Shells.inReload == null) Shells.inReload = () => reloadT > 0 || pumpStage > 0;
+            var w = Pvp ? CurWeapon : null;
+            int rs = Shells.reloadSpawned, fs = Shells.fireSpawned;
+            bool revolver = w != null && w.style == WStyle.Revolver, dbl = !Pvp && cid == C.Shotgun;
+            bool bad = rs > lastAllowR;
+            lastAllowR = revolver ? Mathf.Min(6, MagSize() - ammo) : dbl ? 2 : 0;
+            if (bad) auditBad++;
+            if (autoMode || bad) Debug.Log("[ShellAudit] " + (Pvp ? "pvp wid " + (w != null ? w.id : -1) : "rogue char " + cid) + " shots=" + shotsSinceAudit + " fireShells=" + fs + " reloadShells=" + rs + (bad ? " BAD" : ""));
+            Shells.reloadSpawned = 0; Shells.fireSpawned = 0; shotsSinceAudit = 0;
+        }
         void StartReload()
         {
             if (!Alive || reloadT > 0 || ammo >= MagSize() || AssaultSkillOn || !GunSlot || CurGun == null) return;
+            ShellAudit();
             inspectT = 0;
             if (Pvp) { PvpStartReload(); return; }
             spentShells = Mathf.Clamp(MagSize() - ammo, 0, 2);   // 双管：打了几发退几发（最多 2）
@@ -490,7 +505,7 @@ namespace RiftSquad
         // 开枪手感：后坐（会回正）、枪模弹簧冲击、镜头冲击、枪口火光、弹壳
         void OnShotFeel(CharDef c, bool phantom)
         {
-            var k = CurGun.kind;
+            var k = CurGun.kind; shotsSinceAudit++;
             float kickMul = k == GunKind.Rifle ? 0.011f : k == GunKind.Shotgun ? 0.05f : k == GunKind.Sniper ? 0.065f : k == GunKind.Deagle ? 0.045f : 0.0065f;
             if (CurWeapon != null) PvpRecoil(CurWeapon);
             else
@@ -587,7 +602,7 @@ namespace RiftSquad
             if (Time.time - lastSend > 0.05f && me != null)
             {
                 lastSend = Time.time;
-                Send(new ClientMsg { t = Msg.State, x = pos.x, y = pos.y, z = pos.z, yaw = yaw, pitch = pitch, rv = reviveTarget, cr = crouchK > 0.5f });
+                Send(new ClientMsg { t = Msg.State, x = pos.x, y = pos.y, z = pos.z, yaw = yaw, pitch = pitch, rv = reviveTarget, slot = Pvp ? slot : 0, cr = crouchK > 0.5f });   // 当前武器槽：以前没发，别人眼里你永远拿主武器（只有手枪时什么都不拿、双手垂下）
             }
             if (hitmarkerT > 0) hitmarkerT -= dt;
             if (bindFlash > 0) bindFlash -= Time.unscaledDeltaTime;
@@ -1006,13 +1021,21 @@ namespace RiftSquad
                     if (!Pvp && v.GetComponent<CharHDRig>() != null) Models.SetHDGun(v, true);   // 肉鸽：凯恩拿巨型左轮
                     if (Pvp) AddHitboxes(v, pb.id);
                 }
-                v.gameObject.SetActive(!pb.dead);
+                var ka = v.kaneAnim;
+                if (ka != null)
+                {   // 骨架动作：死了先播 2.2 秒倒地再消失；血量掉了播受击
+                    ka.dead = pb.dead; v.gameObject.SetActive(!pb.dead || ka.DeadT < 2.6f);
+                    if (!pb.dead && v.lastHp >= 0 && pb.hp < v.lastHp) ka.Hit();
+                    v.lastHp = pb.dead ? -1 : pb.hp;
+                }
+                else v.gameObject.SetActive(!pb.dead);
                 v.transform.position = new Vector3(Mathf.Lerp(pa.x, pb.x, k), Mathf.Lerp(pa.y, pb.y, k), Mathf.Lerp(pa.z, pb.z, k));
                 float y = Mathf.LerpAngle(v.inner.localEulerAngles.y, pb.yaw * Mathf.Rad2Deg, Mathf.Clamp01(dt * 15));
                 v.crouchK = Mathf.MoveTowards(v.crouchK, pb.cr ? 1 : 0, dt * 6);
                 float ck = Mathf.SmoothStep(0, 1, v.crouchK);
-                v.inner.localRotation = Quaternion.Euler(pb.dn ? -90 : 10 * ck, y, 0);
-                v.inner.localPosition = new Vector3(0, pb.dn ? 0.3f : -0.34f * ck, 0);   // 蹲姿：身体下沉、微微前倾，双腿前屈
+                float tilt = ka != null ? 0 : 10 * ck, sink = ka != null ? 0 : -0.34f * ck;   // 骨架动作自己会蹲
+                v.inner.localRotation = Quaternion.Euler(pb.dn ? -90 : tilt, y, 0);
+                v.inner.localPosition = new Vector3(0, pb.dn ? 0.3f : sink, 0);   // 蹲姿：身体下沉、微微前倾，双腿前屈
                 v.head.localRotation = Quaternion.Euler(-pb.pitch * Mathf.Rad2Deg, 0, 0);
                 // 走路动画
                 var wp = v.transform.position; float spd = new Vector2(wp.x - v.lastPos.x, wp.z - v.lastPos.z).magnitude / Mathf.Max(0.001f, dt);

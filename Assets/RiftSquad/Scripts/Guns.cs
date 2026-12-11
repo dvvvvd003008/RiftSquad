@@ -289,6 +289,7 @@ namespace RiftSquad
         // 前臂：锥形护袖（腕细肘粗）+ 外侧分段护甲 + 灯条，从护腕后面接出去，和手是两个部件
         static void Forearm(Transform h, Vector3 wrist, Vector3 elbow, int side, Material sleeve, Material plate, Material accent, Material glow)
         {
+            var khb = h.GetComponentInChildren<HandBones>(); if (khb != null && khb.kfore != null) { khb.AimForearm(h.TransformPoint(elbow)); return; }   // 凯恩：真实手臂
             var b = new KM.B(4); float s = side;
             var dir = (elbow - wrist).normalized; var side3 = Vector3.Cross(Vector3.up, dir).normalized * -s; if (side3.sqrMagnitude < 0.01f) side3 = Vector3.right * s;
             var up3 = Vector3.Cross(dir, side3).normalized * s;

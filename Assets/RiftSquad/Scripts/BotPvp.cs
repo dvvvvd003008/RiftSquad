@@ -36,6 +36,49 @@ namespace RiftSquad
             yield return new WaitForSeconds(0.5f);
             for (int i = 0; i < 6; i++) { yaw += 0.09f; if (i == 5) Cap("ui_blur_turn"); yield return null; }
         }
+        // 远端凯恩检查：每 2.5 秒用一台临时相机拍一次别的客户端里的凯恩，并记录武器 / 手臂 IK 状态
+        public static int remoteKaneBad, remoteKaneSeen;
+        System.Collections.IEnumerator WatchRemoteKane()
+        {
+            var go = new GameObject("watchCam"); var wc = go.AddComponent<Camera>(); wc.enabled = false; wc.fieldOfView = 40; wc.nearClipPlane = 0.05f;
+            int n = 0; var seenW = new System.Collections.Generic.HashSet<int>();
+            while (true)
+            {
+                yield return new WaitForSeconds(2.5f);
+                yield return new WaitForEndOfFrame();   // 等 LateUpdate（骨架动作 / IK）跑完再量、再拍
+                if (latest == null) continue;
+                foreach (var pb in latest.players)
+                {
+                    if (pb.id == myId || pb.dead || pb.c != C.Gunslinger) continue;
+                    PlayerView v; if (!playerObjs.TryGetValue(pb.id, out v) || v == null) continue;
+                    var hd = v.GetComponent<CharHDRig>(); if (hd == null) continue;
+                    int wid = pb.slot == 0 ? pb.wP : pb.slot == 2 ? pb.wS : -1;
+                    int rn = 0; float sz = 0;
+                    if (v.gunModel != null) foreach (var r in v.gunModel.GetComponentsInChildren<Renderer>()) if (r.enabled && r.gameObject.activeInHierarchy) { rn++; sz = Mathf.Max(sz, r.bounds.size.magnitude); }
+                    bool gunOn = v.gunModel != null && v.gunModel.gameObject.activeInHierarchy;
+                    float handErr = gunOn && hd.hasGrip ? Vector3.Distance(hd.handR.position, v.gunModel.TransformPoint(hd.gripR)) : -1;
+                    float armDrop = Vector3.Dot(hd.handR.position - hd.upR.position, v.inner.up);   // 手比肩低多少（垂下 ≈ -0.7）
+                    float errL = gunOn && hd.hasGrip && hd.twoHand && v.kaneAnim != null ? Vector3.Distance(hd.handL.position, v.gunModel.TransformPoint(hd.gripL)) : -1;
+                    string ast = v.kaneAnim != null ? v.kaneAnim.State : "none";
+                    bool meleeOn = v.melee != null && v.melee.gameObject.activeInHierarchy;
+                    float knifeErr = meleeOn ? Vector3.Distance(hd.handR.position, v.melee.position) : -1;
+                    bool bad = wid >= 0 && pb.slot != 1 && (!gunOn || rn == 0 || sz < 0.15f || handErr > 0.12f) || v.kaneAnim == null || errL > 0.08f || knifeErr > 0.12f || (pb.slot == 1 && !meleeOn);
+                    remoteKaneSeen++; if (bad) remoteKaneBad++;
+                    Debug.Log("[RemoteKane] id " + pb.id + " slot " + pb.slot + " wid " + wid + " gunOn=" + gunOn + " renderers=" + rn + " size=" + sz.ToString("0.00") + " hasGrip=" + hd.hasGrip + " handErr=" + handErr.ToString("0.000") + " armDrop=" + armDrop.ToString("0.00") + " handErrL=" + errL.ToString("0.000") + " knifeErr=" + knifeErr.ToString("0.000") + " anim=" + ast + (bad ? " BAD" : ""));
+                    if (pvpShotDir != null && n < 30 && seenW.Add((wid + 2) * 1000 + pb.slot * 100 + (ast.GetHashCode() & 63)))
+                    {
+                        var c = v.transform.position + Vector3.up * 1.2f; var side = v.inner.TransformDirection(new Vector3(0.9f, 0.15f, 0.9f)).normalized;
+                        float camD = 2.6f; RaycastHit wh; if (Physics.SphereCast(c, 0.15f, side, out wh, 2.6f, ~0, QueryTriggerInteraction.Ignore) && wh.collider.GetComponentInParent<PlayerView>() == null) camD = Mathf.Max(0.8f, wh.distance - 0.1f);
+                        if (camD < 1.5f) { side = Quaternion.AngleAxis(180, Vector3.up) * side; camD = 2.6f; if (Physics.SphereCast(c, 0.15f, side, out wh, 2.6f, ~0, QueryTriggerInteraction.Ignore) && wh.collider.GetComponentInParent<PlayerView>() == null) camD = Mathf.Max(0.8f, wh.distance - 0.1f); }
+                        wc.transform.position = c + side * camD; wc.transform.LookAt(c);
+                        var rt = RenderTexture.GetTemporary(960, 540, 24); wc.targetTexture = rt; wc.Render();
+                        var prev = RenderTexture.active; RenderTexture.active = rt; var tx = new Texture2D(960, 540, TextureFormat.RGB24, false); tx.ReadPixels(new Rect(0, 0, 960, 540), 0, 0); tx.Apply(); RenderTexture.active = prev;
+                        System.IO.Directory.CreateDirectory(pvpShotDir); System.IO.File.WriteAllBytes(System.IO.Path.Combine(pvpShotDir, "kane_" + (n++).ToString("00") + "_w" + wid + "_s" + pb.slot + "_" + ast + ".png"), tx.EncodeToPNG());
+                        wc.targetTexture = null; RenderTexture.ReleaseTemporary(rt); Destroy(tx);
+                    }
+                }
+            }
+        }
         IEnumerator PvpBotRun(string mp, int pvpMode, int pvpMap, int need, float dur)
         {
             float nextShot = 6; int shotN = 0;
@@ -68,6 +111,7 @@ namespace RiftSquad
             int pref = prefs[rnd.Next(prefs.Length)];
             float tStart = Time.time, strafeT = 0, strafe = 1, utilT = 5, switchT = 8, stuckT = 0; Vector3 lastPos = pos;
             if (pvpShotDir != null) StartCoroutine(PvpUiShots());
+            StartCoroutine(WatchRemoteKane());
             int rounds = 0, buys = 0, utils = 0, lastRound = -1, reloads = 0, inspects = 0; Phase lastPh = Phase.Lobby;
             var weaponsUsed = new System.Collections.Generic.HashSet<int>();
             var phases = new System.Text.StringBuilder();

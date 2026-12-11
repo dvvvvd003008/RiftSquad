@@ -46,7 +46,7 @@ namespace RiftSquad
             if (CheckLab()) return;
             var args = System.Environment.GetCommandLineArgs();
             foreach (var a in args) if (a == "-riftratecheck") { RateCheck(); Application.Quit(); return; }
-            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-riftqa") { System.IO.File.WriteAllText(args[i + 1], QA.Run()); Application.Quit(); return; }
+            for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-riftqa") { System.IO.File.WriteAllText(args[i + 1], QA.Run(this)); Application.Quit(); return; }
             for (int i = 0; i < args.Length - 1; i++) if (args[i] == "-riftsfxdump") { Sfx.DumpGuns(args[i + 1]); Application.Quit(); return; }
             for (int i = 0; i < args.Length - 1; i++)
             {

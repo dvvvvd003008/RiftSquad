@@ -41,3 +41,13 @@
 2. 复制 Art/Kane 的 lods.json、rig.json 改文件名、部位表、配色、输出目录（Resources/<角色>/...）。
 3. 跑两个脚本。
 4. CharHD.cs 里目前只认凯恩（HDAvailable 判断 cid）：把资源路径做成按角色查表，再在 HDAvailable 里加上这个角色。
+## 第三人称凯恩骨架动作（v1.3.1，Tools/bake_kane_rig.py）
+
+- 输入：带骨架的凯恩 GLB（60 根骨、20 个动作）+ 已有的高模 `Resources/Kane/Game/LOD0-3/body.bytes`。
+- 对齐：用两边的关节点做相似变换拟合（只允许绕竖轴转），误差约 3.6 cm。
+- 权重：高模每个顶点找 GLB 最近 6 个顶点，按距离反比混合，留最大的 4 根骨。
+- 动作：30 帧/秒采样成本地四元数 + 胯部位置；去掉胯部水平位移（根运动）。
+- 输出 `Resources/Kane/Rig/`：skel.json、LOD{n}_skin.bytes（RSK1）、anim.bytes（RSA2）。
+- 运行时 `KaneRig.cs` 的 KaneAnimRig：按速度混合走/跑/冲刺、后退、蹲走、跳、受击、死亡；上半身对准星；两骨 IK 握枪/托护木；手指弯曲；刀和双刀跟着手。
+- 没用 Unity Mecanim：不需要编辑器导入，效果相同，也方便命令行构建。
+- 没做：外套/围巾弹簧骨（外套跟着动作骨走）；展示用的 272 万面模型没有权重，所以没有胜利动作。

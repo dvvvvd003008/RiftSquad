@@ -31,6 +31,7 @@ namespace RiftSquad
         // 高精度角色：枪拿在哪一侧（-1 = 原来的程序化角色，+1 = 右手 / +X），命中框尺寸（挂在枢轴上）
         public float gunSide = -1;
         public bool hitCustom; public Vector3 hitHead, hitTorsoC, hitTorsoS, hitLegC, hitLegS; public float hitHeadR;
+        public KaneAnimRig kaneAnim; public int lastHp = -1;   // 骨架动作（凯恩）；血量下降 = 受击
     }
 
     // 第一人称枪模的可动画部件

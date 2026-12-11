@@ -21,9 +21,24 @@ namespace RiftSquad
         static readonly HashSet<string> ClientFields = new HashSet<string> { "rateMul", "magMul", "reloadMul", "speedMul", "jumps", "jumpMul", "dashCdMul", "pickupRange",
             "rateRamp", "rampMax", "pierce", "snPhantomRate", "killRate", "dropBonus", "pickupHeal", "taunt", "chainJumps", "boomR", "markTargets", "turretMax" };
 
-        public static string Run()
+        public static string Run(Game g = null)
         {
             log = new StringBuilder(); fails = 0; checks = 0;
+            if (g != null)
+            {
+                // 持刀姿势（相机空间数值检查）：每个角色 × 每把刀，待机 + 挥砍 + 检视逐帧
+                try
+                {
+                    for (int c = 0; c < 5; c++)
+                    {
+                        var gl = new StringBuilder(); int nb = g.GripAudit(gl, c);
+                        Check(nb == 0, "knife grip char " + c + " bad=" + nb + "\n" + gl);
+                        if (c == C.Gunslinger) log.Append(gl);
+                    }
+                    Check(!Models.UseKaneHands(C.Gunslinger) || Models.kaneHandsBuilt > 0, "kane fp hands built");
+                }
+                catch (System.Exception ex) { Check(false, "grip audit threw " + ex); }
+            }
             Sim.testGod = false;
             CardChecks();
             TagChecks();
@@ -49,10 +64,30 @@ namespace RiftSquad
                 var headC = kv.head.TransformPoint(kv.hitHead); var torso = kv.inner.TransformPoint(kv.hitTorsoC);
                 Check(headC.y > 1.6f && headC.y < 1.95f && kv.hitHeadR > 0.1f && kv.hitHeadR < 0.2f, "kane hd head hitbox " + headC.y);
                 Check(torso.y > 0.9f && torso.y < 1.5f && headC.y - kv.hitHeadR > torso.y + kv.hitTorsoS.y / 2 - 0.12f, "kane hd torso hitbox");
+                // v1.3.1 骨架动作：60 根骨、各级网格权重齐全、需要的动作都在、绑定姿势下脚在地上
+                var kr = Models.LoadKaneRig();
+                Check(kr != null && kv.kaneAnim != null, "kane rig loads");
+                if (kr != null)
+                {
+                    Check(kr.names.Length == 60 && b0.Length == 60, "kane rig 60 bones " + b0.Length);
+                    foreach (var cn in new[] { "Walking", "Running", "run_fast_3", "Walk_Backward_with_Gun_1_inplace", "Crouch_Walk_Left_with_Gun", "Jump_Over_Obstacle_2_inplace", "Hit_Reaction_1", "dying_backwards", "Cheer_with_Both_Hands" })
+                        Check(kr.clips.ContainsKey(cn) && kr.clips[cn].nF > 5, "kane clip " + cn);
+                    bool wOk = true; foreach (var l in lods) { var m = ((SkinnedMeshRenderer)l.renderers[0]).sharedMesh; var bw = m.boneWeights; for (int i = 0; i < bw.Length; i += 97) { float s = bw[i].weight0 + bw[i].weight1 + bw[i].weight2 + bw[i].weight3; if (Mathf.Abs(s - 1) > 0.01f || bw[i].boneIndex0 >= 60) wOk = false; } }
+                    Check(wOk, "kane rig weights normalized");
+                    var footY = kv.kaneAnim.J[kr.Ix("LeftFoot")].position.y - kv.transform.position.y;
+                    Check(footY > -0.05f && footY < 0.2f, "kane rig foot on ground " + footY);
+                }
                 Object.DestroyImmediate(kv.gameObject);
             }
             Check(!Game.NewerThan("v1.1.0", "1.1.0") && !Game.NewerThan("v1.0", "1.1.0") && !Game.NewerThan("", "1.1.0") && !Game.NewerThan("v1.1.0-beta", "1.1.0"), "version not newer");
             Check(Game.TestBuild && Game.DevBuild, "test build has F8 menu");
+            // 游戏内更新：只接受本仓库 Release 地址；校验文件解析；更新脚本带备份 / 还原 / 重启
+            Check(Game.UpdateUrlOk(Game.AssetPrefix + "v1.4.0/RiftSquad_Game.zip", false), "update url ok");
+            Check(!Game.UpdateUrlOk("https://evil.example.com/RiftSquad_Game.zip", false) && !Game.UpdateUrlOk("https://github.com/someone/RiftSquad/releases/download/v1/RiftSquad_Game.zip", false)
+                && !Game.UpdateUrlOk("http://127.0.0.1:8000/x.zip", false) && Game.UpdateUrlOk("http://127.0.0.1:8000/x.zip", true) && !Game.UpdateUrlOk(Game.AssetPrefix + "../../x.zip", false) && !Game.UpdateUrlOk(null, true), "update url rejects others");
+            Check(Game.ParseSha("ABCDEF0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789  RiftSquad_Game.zip\n") == "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" && Game.ParseSha("nope") == null, "update sha parse");
+            var us = Game.UpdateScript(123, @"C:\t\new", @"C:\Games\Rift Squad's", @"C:\t\u.log", "", @"C:\t");
+            Check(us.Contains("_backup") && us.Contains("/MIR") && us.Contains("RiftSquad.exe") && us.Contains("'C:\\Games\\Rift Squad''s'") && us.Contains("-Id 123"), "update script backup/restore/quote");
             log.AppendLine("[QA] checks=" + checks + " fails=" + fails + " result=" + (fails == 0 ? "PASS" : "FAIL"));
             return log.ToString();
         }

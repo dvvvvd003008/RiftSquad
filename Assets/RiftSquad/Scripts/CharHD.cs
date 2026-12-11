@@ -48,7 +48,7 @@ namespace RiftSquad
         public PlayerView v;
         public Transform upL, foreL, handL, upR, foreR, handR, thighL, shinL, thighR, shinR, hips;
         public Transform[] coat; public Vector3[] coatRestLocal; public Quaternion[] coatRestRot; public int segs;
-        public Vector3 gripR, gripL; public bool hasGrip, twoHand = true, revolver;
+        public Vector3 gripR, gripL; public bool hasGrip, twoHand = true, revolver, external;
         public Transform revolverObj;
         public float legRadius, stiff, damp, scale; public LODGroup lodGroup;
         Vector3[] p, pp; bool init; Vector3 lastRoot;
@@ -56,7 +56,7 @@ namespace RiftSquad
 
         void LateUpdate()
         {
-            if (v == null) return;
+            if (v == null || external) return;
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
             Arms();
             frame++;
@@ -182,7 +182,7 @@ namespace RiftSquad
             public float footY, height, hemTop, hemBottom, legRadius, stiff, damp, s; public int segs; public List<float> chainAng = new List<float>();
             public string[] parts; public Mesh[] mesh = new Mesh[4]; public byte[][] label = new byte[4][]; public Material[] mat = new Material[4];
             public Mesh[] gunMesh = new Mesh[4]; public Material[] gunMat = new Material[4]; public Mesh[] showMesh = new Mesh[4]; public Material[] showMat = new Material[4];
-            public bool weighted; public Vector3 gunGrip; public float showFootY;
+            public bool weighted; public Vector3 gunGrip; public float showFootY; public Mesh[] kmesh = new Mesh[4];
             public Vector3[][] coatRest;   // [chain][node]（网格空间）
         }
         static HDData hd; static bool hdTried;
@@ -400,6 +400,10 @@ namespace RiftSquad
                     bones[14 + ch * d.segs + k] = t; coatRot[ch * d.segs + k] = Quaternion.identity;
                 }
             }
+            // 带骨架模型的 60 根骨 + 动作（v1.3.1）：网格单独复制一份，换成从骨架模型转过来的权重
+            var kr = KaneAnim ? LoadKaneRig() : null;
+            if (kr != null) for (int l = 0; l < 4; l++) if (kr.skin[l] == null || kr.skin[l].Length != d.mesh[l].vertexCount) { Debug.LogWarning("[KaneRig] LOD" + l + " 顶点数不一致，退回旧骨骼"); kr = null; break; }
+            Transform[] kb = kr != null ? BuildKaneSkeleton(kr, kroot) : null;
             // 4 级 LOD，共用骨骼和 bindpose
             var lods = new LOD[4]; float[] h = { 0.32f, 0.14f, 0.055f, 0.012f };
             for (int l = 0; l < 4; l++)
@@ -413,6 +417,16 @@ namespace RiftSquad
                     d.mesh[l].bindposes = bp;
                 }
                 smr.sharedMesh = d.mesh[l]; smr.bones = bones; smr.rootBone = kroot; smr.quality = SkinQuality.Bone4;
+                if (kb != null)
+                {
+                    if (d.kmesh[l] == null)
+                    {
+                        var km = Object.Instantiate(d.mesh[l]); km.name = d.mesh[l].name + "_kane"; km.boneWeights = kr.skin[l];
+                        var bp = new Matrix4x4[kb.Length]; for (int b = 0; b < kb.Length; b++) bp[b] = kb[b].worldToLocalMatrix * go.transform.localToWorldMatrix;
+                        km.bindposes = bp; d.kmesh[l] = km;
+                    }
+                    smr.sharedMesh = d.kmesh[l]; smr.bones = kb;
+                }
                 smr.localBounds = new Bounds(new Vector3(0, 0, 0), new Vector3(2.2f, 2.2f, 2.2f));
                 smr.sharedMaterial = d.mat[l]; smr.shadowCastingMode = l >= 2 ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
                 lods[l] = new LOD(h[l], new Renderer[] { smr });
@@ -434,6 +448,13 @@ namespace RiftSquad
             float legLen = (d.J["thighL"].y - d.J["footL"].y) * s + 0.1f; v.hitLegC = new Vector3(0, -legLen / 2 + 0.02f, 0); v.hitLegS = new Vector3(0.22f, legLen, 0.28f);
             var lg = root.AddComponent<LODGroup>(); lg.SetLODs(lods); lg.fadeMode = LODFadeMode.CrossFade; lg.animateCrossFading = true; lg.RecalculateBounds();
             rig.lodGroup = lg;
+            if (kb != null)
+            {
+                rig.external = true;   // 手臂 IK / 风衣由 KaneAnimRig 接管
+                rig.upR = kb[kr.Ix("RightUpperArm")]; rig.foreR = kb[kr.Ix("RightLowerArm")]; rig.handR = kb[kr.Ix("RightHand")];
+                rig.upL = kb[kr.Ix("LeftUpperArm")]; rig.foreL = kb[kr.Ix("LeftLowerArm")]; rig.handL = kb[kr.Ix("LeftHand")];
+                var ka = root.AddComponent<KaneAnimRig>(); ka.v = v; ka.hd = rig; ka.d = kr; ka.J = kb; ka.kroot = kroot; ka.Init(); v.kaneAnim = ka;
+            }
             return v;
         }
 

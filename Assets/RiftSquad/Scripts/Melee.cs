@@ -145,10 +145,11 @@ namespace RiftSquad
             };
             var hr = Arm(1); var hl = Arm(-1);
             r.k1 = Models.Knife(k, sk); r.k1.transform.SetParent(hr, false);
-            if (def.reverse) r.k1.transform.localRotation = Quaternion.Euler(118, 0, 0);
+            float tilt = def.id == 8 ? 0 : GripTilt(def.id); if (tilt != 0 && !def.reverse) r.k1.transform.localRotation = Quaternion.Euler(tilt, 0, 0);
+            if (def.reverse) r.k1.transform.localRotation = Quaternion.Euler(165 + tilt, 0, 0);   // 正的 tilt：刀身贴着前臂外侧往回收   // 反手：刀从小指一侧朝下伸出（118° 时刀身还偏向虎口，像横握）
             if (def.dual)
             {
-                r.k2 = Models.Knife(k, sk); r.k2.transform.SetParent(hl, false);   // 双刀：两只手都正握（参考视频：两把刀在画面下方交叉成 X）
+                r.k2 = Models.Knife(k, sk); r.k2.transform.SetParent(hl, false); if (tilt != 0) r.k2.transform.localRotation = Quaternion.Euler(tilt, 0, 0);   // 双刀：两只手都正握（参考视频：两把刀在画面下方交叉成 X）
             }
             r.k1Pos = r.k1.transform.localPosition; r.k1Rot = r.k1.transform.localRotation;
             if (r.k2 != null) { r.k2Pos = r.k2.transform.localPosition; r.k2Rot = r.k2.transform.localRotation; }
@@ -250,25 +251,71 @@ namespace RiftSquad
         // 手的滚转由「掌根朝向画面外的肘部」自动决定：手指真正横着握住刀柄，前臂从掌根接出去。
         public const float ForeLen = 0.4f;
         public static Vector3 ElbowC(int side) { return new Vector3(0.36f * side, -0.6f, -0.06f); }
+        // 每把刀的肘部偏移（右手；左手 x 镜像）：长刀 / 斧头要竖着拿，前臂得更平地伸进画面，手腕才不用折
+        public static Vector3 labElbowOfs = Vector3.zero;
+        static Vector3 ElbowOfs(int id)
+        {
+            if (labElbowOfs != Vector3.zero) return labElbowOfs;
+            if (!oldHold) return id == 8 ? new Vector3(0.12f, 0.42f, 0.18f) : new Vector3(0.1f, 0.3f, 0.1f);   // v1.3.1：肘在画面右下更靠外，前臂朝前伸进画面（以前前臂几乎竖直）
+            switch (id)
+            {
+                case 2: case 3: case 4: return new Vector3(-0.08f, 0.2f, -0.2f);
+                case 5: return new Vector3(0.05f, 0.15f, -0.12f);
+                default: return Vector3.zero;
+            }
+        }
+        Vector3 curElbowOfs; bool curDual;
         public static Vector3 labGrip = Vector3.zero, labElbow = Vector3.zero, labBack = Vector3.zero;
         static Vector3 GripDir(int id, int side)
         {
             Vector3 d;
             switch (id)
             {
-                case 1: d = new Vector3(-0.62f, 0.42f, 0.66f); break;     // 蝴蝶刀（合拢，锤握）：刀尖指向左前上
-                case 2: d = new Vector3(0.45f, 0.8f, 0.3f); break;       // 太刀：从右下角往右上角斜出（以前太朝前，透视下刀尖指向画面中心，挡准星）
-                case 3: d = new Vector3(0.45f, 0.8f, 0.3f); break;       // 激光剑：同太刀
-                case 4: d = new Vector3(-0.13f, 0.95f, 0.05f); break;     // 战斧：手柄从右下斜向上，斧头在右上、刃朝左（参考视频待机）
-                case 5: d = new Vector3(-0.62f, 0.6f, 0.5f); break;       // 双刀：两把刀向内交叉成 X
-                case 6: d = new Vector3(0.25f, 0.48f, 0.5f); break;       // 反手刀：刀刃从小指一侧横着朝左伸出
-                case 8: d = new Vector3(-0.5f, 0.08f, 0.82f); break;      // 爪子刀：拳头侧着朝前，看得到指节轮廓，刀弯从小指一侧向右上翘
-                default: d = new Vector3(-0.55f, 0.55f, 0.62f); break;    // 匕首 / 弹簧刀
+                // v1.3：刀身方向按「手腕不折」求出来（GripSearch，MeleeAudit.cs）：锤握时刀柄横穿掌心、和前臂大致垂直，
+                // 所以前臂从右下伸进画面时，刀尖朝左上并略微朝向镜头——以前刀尖朝左前上、几乎和前臂同向，手腕得折 90° 以上
+                case 1: d = new Vector3(-0.56f, 0.62f, -0.56f); break;    // 蝴蝶刀（合拢，锤握）
+                case 2: d = new Vector3(-0.15f, 0.98f, -0.09f); break;   // 太刀：竖在画面右侧，前臂更平地伸进来（手腕不折）
+                case 3: d = new Vector3(-0.12f, 0.98f, -0.12f); break;   // 激光剑：同太刀
+                case 4: d = new Vector3(-0.44f, 0.79f, -0.44f); break;    // 战斧：斧柄竖着、略向左倾（手腕不折）
+                case 5: d = new Vector3(-0.65f, 0.41f, -0.65f); break;   // 双刀：两把刀刀尖向内上方
+                case 6: d = new Vector3(-0.47f, 0.34f, -0.81f); break;    // 反手刀：刀刃从小指一侧朝下伸出
+                case 8: d = new Vector3(-0.47f, 0.34f, -0.81f); break;    // 爪子刀：刀弯从小指一侧钩出
+                default: d = new Vector3(-0.68f, 0.62f, -0.39f); break;   // 匕首
             }
-            d += labGrip;
+            d += labGrip; if (labGripAbs != Vector3.zero) d = labGripAbs;
             d.x *= side; return d.normalized;
         }
+        public static Vector3 labPn = Vector3.zero, labGripAbs = Vector3.zero;
+        static Vector3 GripBack(int id)
+        {
+            switch (id)
+            {
+                case 1: return new Vector3(0.5f, 0.9f, -0.7f);
+                case 2: return new Vector3(0.5f, 0.2f, -0.1f);
+                case 3: return new Vector3(0.5f, 0f, -0.1f);
+                case 4: return new Vector3(1.1f, 0.6f, -0.1f);
+                case 5: return new Vector3(0.8f, 0.3f, 0.2f);
+                case 6: return new Vector3(0.8f, 0f, 0.5f);
+                case 8: return new Vector3(1.1f, 0.6f, -0.1f);
+                default: return new Vector3(0.8f, -0.3f, 0.2f);   // 手背朝右，侧对镜头（GripSearch：backDot ≈ -0.1，手腕弯 < 45°）
+            }
+        }
         static Vector3 IdleRp(int id)
+        {
+            if (labFingers != Vector3.zero) return OldIdleRp(id);
+            if (!oldHold)
+                switch (id)
+                {
+                    case 2: case 3: return new Vector3(0.05f, -0.03f, 0.12f);
+                    case 4: return new Vector3(0.08f, -0.03f, 0.12f);
+                    case 5: return new Vector3(-0.07f, 0.05f, 0.17f);
+                    case 6: return new Vector3(-0.04f, 0, 0.13f);
+                    case 8: return new Vector3(-0.11f, 0.05f, 0.12f);
+                    default: return new Vector3(-0.02f, -0.03f, 0.12f);
+                }
+            return OldIdleRp(id);
+        }
+        static Vector3 OldIdleRp(int id)
         {
             switch (id)
             {
@@ -285,15 +332,47 @@ namespace RiftSquad
             var arm = side > 0 ? Vector3.zero : new Vector3(armLX, 0, 0) + m.lp;
             return MELEE_BASE + m.rp + Quaternion.Euler(m.rr) * (arm + Quaternion.Euler(side > 0 ? m.ar : m.al) * new Vector3(-0.02f * side, 0.16f, 0.32f));
         }
+        // v1.3.1 握法：直接给「指节方向」（掌骨，从手腕指向指根）和「手背朝向」，刀柄在掌心里斜放 tilt 度（真人握刀时刀柄斜穿掌心，
+        // 刀身朝前上方伸出，和前臂大致同向）。以前刀柄和前臂垂直，刀要朝前只能把整只手竖起来，镜头看到的是指背（像反握）。
+        public static Vector3 labFingers = Vector3.zero; public static float labTilt = float.NaN; public static bool oldHold;
+        public struct Hold { public Vector3 fingers, back; public float tilt; public bool on; }
+        public static Hold HoldSpec(int id)
+        {
+            var h = new Hold();
+            if (labFingers != Vector3.zero) { h.on = true; h.fingers = labFingers; h.back = labPn; h.tilt = float.IsNaN(labTilt) ? 0 : labTilt; return h; }
+            if (oldHold) return h;
+            h.on = true;
+            // 数值来自 gripview 实验（和 VAL / CS2 待机画面逐张对比）：前臂从画面右下朝前伸，手背朝右上，刀身朝画面中间
+            switch (id)
+            {
+                case 2: case 3: h.fingers = new Vector3(-0.35f, 0.25f, 0.9f); h.back = new Vector3(0.95f, 0.25f, 0.15f); h.tilt = 15; break;   // 长刀：竖在画面右侧
+                case 4: h.fingers = new Vector3(-0.45f, 0.25f, 0.86f); h.back = new Vector3(0.9f, 0.4f, 0.1f); h.tilt = 30; break;            // 斧：斧柄竖着
+                case 6: h.fingers = new Vector3(-0.6f, 0.3f, 0.74f); h.back = new Vector3(0.75f, 0.6f, 0.2f); h.tilt = 25; break;             // 反手：拇指朝上，刀从小指一侧朝下、略往回收
+                case 8: h.fingers = new Vector3(-0.8f, 0.25f, 0.55f); h.back = new Vector3(0.1f, 0.9f, -0.3f); h.tilt = 90; break;            // 爪子刀：参考 CS2，手掌朝下、指环在食指，弯刃朝上翘（tilt = 绕刀柄滚转）
+                default: h.fingers = new Vector3(-0.6f, 0.3f, 0.74f); h.back = new Vector3(0.65f, 0.75f, 0.1f); h.tilt = 50; break;           // 正握短刀 / 双刀：刀柄斜穿掌心，刀身朝前上
+            }
+            return h;
+        }
+        public static float GripTilt(int id) { if (!float.IsNaN(labTilt)) return labTilt; var h = HoldSpec(id); return h.on ? h.tilt : 0; }
         static Vector3 AnatomicHr(KnifeDef k, MP m, int side)
         {
+            var hs = HoldSpec(k.id);
+            if (hs.on)
+            {
+                // 手的本地：-y = 指节方向，+x = 手背（右手；左手 +x 是掌心），z = 拇指一侧（刀柄方向）
+                var g = new Vector3(hs.fingers.x * side, hs.fingers.y, hs.fingers.z).normalized;
+                var bk = new Vector3(hs.back.x * side, hs.back.y, hs.back.z);
+                var x = (bk - g * Vector3.Dot(bk, g)).normalized * side;
+                var y = -g; var z = Vector3.Cross(x, y);
+                return (Quaternion.Inverse(WristParent(m, side)) * Quaternion.LookRotation(z, y)).eulerAngles;
+            }
             var dir = GripDir(k.id, side);
             var up = (ElbowC(side) + labElbow - WristPosC(m, side, ArmLX(k))).normalized;
-            if (k.id != 4 && k.id != 5 && k.id != 6 && k.id != 8)
             {
-                // 正握（参考 VAL / CS2 的默认持刀）：从镜头看到的是弯着握住刀柄的手指和拇指（掌心一侧朝画面中间），
-                // 而不是整块手背对着镜头——那样手指全藏起来，看着像左手反握。
-                var pn = (new Vector3(-0.35f * side, -0.3f, -0.5f) + labBack).normalized;   // 手的 x 轴（取值来自逐格对比：手指包住刀柄可见，同时露出刀面）
+                // 手背法线（相机空间）。以前手背朝着镜头（GripAudit backDot 0.6~0.98），看起来像反握 / 反关节；
+                // 现在手背朝右（画面外侧）、掌心朝里，镜头看到的是拇指 / 食指一侧和包住刀柄的手指（数值检查见 MeleeAudit.cs）。
+                var b = labPn != Vector3.zero ? labPn : GripBack(k.id);
+                var pn = new Vector3(b.x * side, b.y, b.z).normalized * side;   // 左手：本地 +x 是掌心，所以手背镜像后还要取反（以前左手整只翻了 180°）
                 up = Vector3.Cross(dir, pn).normalized;
             }
             var qd = Quaternion.LookRotation(dir, up);
@@ -444,11 +523,12 @@ namespace RiftSquad
                 // 命中 → 随势过冲 → 收回。刀身朝向跟着弧线的切线转，刀尖领先。
                 float L = k.id == 2 || k.id == 3 ? 1.2f : k.id == 4 ? 1.1f : 1f;
                 int vv = v % 3;
+                float R = k.id == 2 || k.id == 3 ? 0.82f : 1f;   // 长刀竖着拿以后，同样的刀尖转角落到手腕上更快，收一点（WristAudit ≤40°/帧）
                 // v1.2：按 CS2 / VAL 24 帧逐帧对照重做 —— 挥砍时手臂伸直、手横着扫过画面（横向走 0.5 米以上），刀尖领先指向运动方向，
                 // 只往前送一点点（以前弧线中段往前顶 0.1 米，看起来像往前推）
-                if (vv == 0) return ArcKeys(k, I, ix, iy, new Vector3(0.06f, 0.15f, 0.05f) * L, new Vector3(-0.40f, 0.08f, 0.08f) * L, new Vector3(0, 0.05f, 0.02f), new Vector3(-5, -40, -15), new Vector3(20, -80, 10));   // 正手横劈：右 → 左（略往下）
-                if (vv == 1) return ArcKeys(k, I, ix, iy, new Vector3(-0.36f, 0.11f, 0.04f) * L, new Vector3(0.14f, 0.09f, 0.08f) * L, new Vector3(0, 0.04f, 0.02f), new Vector3(0, -45, 40), new Vector3(10, -20, 30));   // 反手横扫：左 → 右（手背领先，刀尖一直朝左后拖，参考 VAL）
-                return ArcKeys(k, I, ix, iy, new Vector3(-0.24f, -0.02f, 0.04f) * L, new Vector3(0.08f, 0.27f, 0.08f) * L, new Vector3(-0.03f, 0.02f, 0.02f), new Vector3(40, -10, 50), new Vector3(-35, 35, 20));   // 上撩：左下 → 右上
+                if (vv == 0) return ArcKeys(k, I, ix, iy, new Vector3(0.06f, 0.15f, 0.05f) * L, new Vector3(-0.40f, 0.08f, 0.08f) * L, new Vector3(0, 0.05f, 0.02f), new Vector3(-5, -40, -15) * R, new Vector3(20, -80, 10) * R);   // 正手横劈：右 → 左（略往下）
+                if (vv == 1) return ArcKeys(k, I, ix, iy, new Vector3(-0.36f, 0.11f, 0.04f) * L, new Vector3(0.14f, 0.09f, 0.08f) * L, new Vector3(0, 0.04f, 0.02f), new Vector3(0, -45, 40) * R, new Vector3(10, -20, 30) * R);   // 反手横扫：左 → 右（手背领先，刀尖一直朝左后拖，参考 VAL）
+                return ArcKeys(k, I, ix, iy, new Vector3(-0.24f, -0.02f, 0.04f) * L, new Vector3(0.08f, 0.27f, 0.08f) * L, new Vector3(-0.03f, 0.02f, 0.02f), new Vector3(40, -10, 50) * R * R, new Vector3(-35, 35, 20) * R * R);   // 上撩：左下 → 右上
             }            if (k.id == 1)   // 蝴蝶刀三段：平切 右→左 / 反手上撩 左下→右上（停一下）/ 大幅横扫 左→右
             {
                 if (v == 0) { A(0, I); A(0.22f, S(new Vector3(0.06f, 0.04f, -0.03f), new Vector3(0, 25, -15))); A(0.42f, S(new Vector3(-0.3f, 0.02f, 0.06f), new Vector3(8, -45, 15))); A(0.6f, S(new Vector3(-0.34f, -0.02f, 0.04f), new Vector3(10, -50, 18))); A(1, I); }
@@ -612,7 +692,7 @@ namespace RiftSquad
                         var lay2 = lay; lay2.rp += new Vector3(0.005f, -0.006f, 0); lay2.hr += new Vector3(3, 0, -3);
                         var up = I; up.hr += new Vector3(-190, 0, 0); up.rp += new Vector3(0, 0.07f, 0);
                         A(0, I); A(0.1f, tip); A(0.42f, tip);
-                        A(0.48f, lay); A(0.86f, lay2);
+                        A(0.48f, lay); A(0.8f, lay2);
                         A(0.92f, up); { var e = I; e.hr += new Vector3(-366, 0, 0); A(0.965f, e); } { var e = I; e.hr += new Vector3(-360, 0, 0); A(1, e); }
                     }
                     break;
@@ -680,10 +760,13 @@ namespace RiftSquad
             r.transform.localRotation = Quaternion.Euler(m.rr);
             r.armR.localRotation = Quaternion.Euler(m.ar);
             // 手腕有活动范围（屈伸 / 侧偏 / 旋前旋后）：超出的旋转不再让整只手跟着转，而是让刀在手里转（花刀、抛接）
-            var I = Idle(k);
+            var I = Idle(k); wristQuat = (k.id == 2 || k.id == 3) && inspectT <= 0;   // 检视动作有整圈翻转，保留原来的按分量限位
             Quaternion spinR, spinL;
+            // v1.3.1：前臂改成朝前伸以后，检视时手腕按原来的幅度转，手会对着前臂折过去（镜头看到腕口的截面）；检视时手腕幅度收到 55%
+            var wr0 = WristRange; if (inspectT > 0) WristRange = wr0 * (k.id == 2 || k.id == 3 ? 0.3f : 0.55f);
             r.handR.localRotation = WristLimit(I.hr, m.hr, out spinR);
             r.handL.localRotation = WristLimit(I.hl, m.hl, out spinL, -1);
+            WristRange = wr0;
             // 超出手腕范围的部分直接丢掉（刀固定在拳头里，不再绕拳头翻整圈）；只有爪子刀保留绕指环转（它的招牌动作，手腕不动）
             if (k.id != 8) { spinR = Quaternion.identity; spinL = Quaternion.identity; }
             ApplyKnifeSpin(r.k1, r.k1Pos, r.k1Rot, spinR, k.id == 8);
@@ -701,9 +784,10 @@ namespace RiftSquad
             {
                 // 爪子刀：指环套在食指上（拳头前上方），刀柄穿过拳心，弯刃从小指一侧钩出；转刀 = 绕指环转
                 var ring = new Vector3(0, -0.013f, -0.08f);
-                var q = spinR * Quaternion.Euler(karaBase1) * Quaternion.Euler(karaBase2) * Quaternion.Euler(-m.y, 0, 0);
+                var q = spinR * Quaternion.Euler(0, 0, GripTilt(8)) * Quaternion.Euler(karaBase1) * Quaternion.Euler(karaBase2) * Quaternion.Euler(-m.y, 0, 0);   // 爪子刀的 tilt = 绕刀柄滚转，让弯刃朝上翘（v1.3.1）
                 kp.transform.localRotation = q; kp.transform.localPosition = karaRingAt - q * ring;
             }
+            curElbowOfs = ElbowOfs(k.id); curDual = k.dual;
             UpdateForearm(r.foreR, r.handR, 1, m);
             if (r.foreL != null) { r.foreL.gameObject.SetActive(showL); if (showL) UpdateForearm(r.foreL, r.handL, -1, m); }
         }
@@ -713,7 +797,14 @@ namespace RiftSquad
             if (fo == null || hand == null) return;
             var par = fo.parent.parent != null ? fo.parent.parent : fo.parent;   // 镜头
             var wrist = hand.TransformPoint(new Vector3(0.012f * side, 0.07f, -0.004f));
-            var elbow = par.TransformPoint(ElbowC(side) + labElbow + m.rp * 0.5f + (side < 0 ? new Vector3(0, -0.35f * (1 - Mathf.Clamp01(m.lv)), 0) : Vector3.zero));
+            var elbow = par.TransformPoint(ElbowC(side) + new Vector3(curElbowOfs.x * side, curElbowOfs.y, curElbowOfs.z) + labElbow + m.rp * 0.5f + (side < 0 && !curDual ? new Vector3(0, -0.35f * (1 - Mathf.Clamp01(m.lv)), 0) : Vector3.zero));
+            var khb = hand.GetComponentInChildren<HandBones>();
+            if (khb != null && khb.kfore != null)
+            {
+                khb.AimForearm(elbow);
+                if (fo.gameObject.activeSelf) foreach (var rr in fo.GetComponentsInChildren<Renderer>()) rr.enabled = false;
+                return;
+            }
             var d = elbow - wrist; float len = d.magnitude;
             fo.position = wrist;
             var dz = d / Mathf.Max(0.001f, len);
@@ -723,6 +814,7 @@ namespace RiftSquad
         // 相对待机姿势：屈伸 ±70°、桡尺侧偏 ±30°、旋前旋后 ±90°；多出来的部分交给刀在指间转
         // 以前直接拿欧拉角相减：350° 和 -10° 其实是同一个角度，却算成差了 360°，于是手腕被夹到极限、刀反向猛转一整圈。
         // 现在在四元数里求相对转动，每个分量换算到 (-180°, 180°] 再限幅。
+        static bool wristQuat;
         public static Vector3 WristRange = new Vector3(60, 25, 70);   // 收紧：以前旋前旋后 ±90° 加上刀在手里转，看起来像手腕转了一整圈
         public static Vector3 WristDelta(Vector3 idle, Vector3 want)
         {
@@ -742,6 +834,16 @@ namespace RiftSquad
         static Quaternion WristLimit(Vector3 idle, Vector3 want, out Quaternion spin, int side = 1)
         {
             var d = want - idle;
+            if (wristQuat)
+            {
+                // 长刀竖着拿：待机姿势的欧拉角离万向锁很近，按分量相减会让手腕一帧甩几十度；改成在待机手的局部坐标里算偏转（刀在手里不转圈，整圈翻转本来就丢掉）
+                var qi = Quaternion.Euler(idle); var dq = (Quaternion.Inverse(qi) * Quaternion.Euler(want)).eulerAngles;
+                dq = new Vector3(Mathf.DeltaAngle(0, dq.x), Mathf.DeltaAngle(0, dq.y), Mathf.DeltaAngle(0, dq.z));
+                var cq = new Vector3(WristAxis(dq.x, WristRange.x), WristAxis(dq.y, WristRange.y), WristAxis(dq.z, WristRange.z));
+                var qcq = qi * Quaternion.Euler(cq);
+                spin = Quaternion.Inverse(qcq) * Quaternion.Euler(want);
+                return qcq;
+            }
             var c = new Vector3(WristAxis(d.x, WristRange.x), WristAxis(d.y, WristRange.y), WristAxis(d.z, WristRange.z));
             var qc = Quaternion.Euler(idle + c);
             spin = Quaternion.Inverse(qc) * Quaternion.Euler(want);

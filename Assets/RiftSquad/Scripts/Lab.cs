@@ -86,8 +86,8 @@ namespace RiftSquad
                 if (frames > 1 && (kind <= 2 || kind == 5)) u = 0.08f + 0.84f * i / (frames - 1);   // 挥砍：蓄力 → 切过 → 甩出 → 从下方收回
                 List<MKey> keys = kind <= 2 ? SwingKeys(k, kind == 2 ? 1 : 0, kind == 1 ? 1 : 0) : kind == 5 ? SwingKeys(k, 0, 2) : kind == 3 ? DrawKeys(k) : InspectKeys(k);
                 var m = Sample(keys, u, kind <= 2 || kind == 5); if (knife == 3 && kind != 3) m.x = 1;
-                drawT = 9; drawDur = 1;
-                ApplyMeleePose(r, m, k);
+                drawT = 9; drawDur = 1; float it0 = inspectT; if (kind == 4) inspectT = 1;
+                ApplyMeleePose(r, m, k); inspectT = it0;
                 yield return null;
                 yield return Shot("k" + knife + "_" + kind + "_" + i.ToString("00"));
             }
@@ -109,7 +109,7 @@ namespace RiftSquad
                 foreach (var s in sets)
                 {
                     float dur = s.Key == "inspect" ? KnifeInspectDur(k.id) : s.Key == "heavy" ? k.heavy.interval : k.light.interval; int N = Mathf.CeilToInt(dur * 60);
-                    Quaternion prev = Quaternion.identity; float maxStep = 0, maxD = 0, stepAt = 0; wristTwistPrev[0] = 0;
+                    Quaternion prev = Quaternion.identity; float maxStep = 0, maxD = 0, stepAt = 0; wristTwistPrev[0] = 0; wristQuat = (k.id == 2 || k.id == 3) && s.Key != "inspect";
                     for (int i = 0; i <= N; i++)
                     {
                         var m = Sample(s.Value, i / (float)N, s.Key != "inspect");
@@ -121,7 +121,7 @@ namespace RiftSquad
                     }
                     bool ok = maxD <= 1.001f && maxStep <= (s.Key == "inspect" ? 22 : 40);   // 每帧（60fps）：检视 ≤22°（≈1300°/s），挥砍 ≤40°（≈2400°/s，真人甩刀的上限量级）
                     if (!ok) bad++;
-                    Debug.Log("[WristAudit] knife " + kn + " " + s.Key + " range=" + (maxD * 100).ToString("0") + "% maxStep=" + maxStep.ToString("0.0") + "deg/frame " + (ok ? "OK" : "BAD"));
+                    Debug.Log("[WristAudit] knife " + kn + " " + s.Key + " range=" + (maxD * 100).ToString("0") + "% maxStep=" + maxStep.ToString("0.0") + "deg/frame at " + stepAt.ToString("0.00") + " " + (ok ? "OK" : "BAD"));
                 }
             }
             Debug.Log("[WristAudit] bad=" + bad);
@@ -129,11 +129,87 @@ namespace RiftSquad
         IEnumerator LabExtra()
         {
             if (LabWants("wristaudit")) WristAudit();
+            if (LabWants("gripaudit")) for (int c = 0; c < 5; c++) GripAudit(null, c);
+            if (LabWants("gripsearch")) GripSearch();
+            if (LabWants("kaneknife"))
+            {
+                labKnifeChar = C.Gunslinger;
+                for (int kn = 0; kn < Knives.All.Length; kn++)
+                {
+                    yield return LabKnife(kn, 0, 0, 1); yield return null; yield return null;
+                    foreach (var f in System.IO.Directory.GetFiles(labDir, "k" + kn + "_0_00.png")) { var dst = System.IO.Path.Combine(labDir, "kk" + kn + ".png"); if (System.IO.File.Exists(dst)) System.IO.File.Delete(dst); System.IO.File.Move(f, dst); }
+                }
+                labKnifeChar = 0;
+            }
+            if (LabWants("gripview"))
+            {
+                // 握刀调参：从 labDir 上一级的 grip_cands.txt 读候选（名字 刀号 角色 刀向xyz 手背xyz 肘偏移xyz，0 0 0 = 用默认），
+                // 每个候选拍三张：玩家视角、放大到手、从右侧看；并打印相机空间里的手背 / 指节 / 拇指方向和手腕弯曲
+                var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(labDir.TrimEnd('\\', '/')), "grip_cands.txt");
+                foreach (var line in System.IO.File.Exists(path) ? System.IO.File.ReadAllLines(path) : new string[0])
+                {
+                    var a = line.Split(new[] { ' ', '\t' }, System.StringSplitOptions.RemoveEmptyEntries); if (a.Length < 12 || a[0].StartsWith("#")) continue;
+                    System.Func<int, float> F = i => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    int kn = int.Parse(a[1]); labKnifeChar = int.Parse(a[2]);
+                    // 名字 刀号 角色 指节xyz 手背xyz 肘偏移xyz 斜放角
+                    labFingers = new Vector3(F(3), F(4), F(5)); labPn = new Vector3(F(6), F(7), F(8)); labElbowOfs = new Vector3(F(9), F(10), F(11)); labTilt = a.Length > 12 ? F(12) : float.NaN; labRp = a.Length > 15 ? new Vector3(F(13), F(14), F(15)) : Vector3.zero;
+                    for (int vi = 0; vi < 3; vi++)
+                    {
+                        LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+                        var r = BuildMeleeRig(kn, 0, labKnifeChar); r.transform.SetParent(cam.transform, false);
+                        var k = Knives.All[kn]; drawT = 9; drawDur = 1; ApplyMeleePose(r, Idle(k), k);
+                        var hb = r.handR.GetComponentInChildren<HandBones>(); var h = hb.transform; var ct = cam.transform;
+                        if (vi == 0)
+                        {
+                            var fd = hb.kfore != null ? hb.kfore.forward : r.foreR.forward;
+                            Debug.Log("[GripView] " + a[0] + " back=" + ct.InverseTransformDirection(h.right * hb.side).ToString("F2") + " fingers=" + ct.InverseTransformDirection(h.forward).ToString("F2") + " thumb=" + ct.InverseTransformDirection(h.up).ToString("F2") + " blade=" + ct.InverseTransformDirection(r.k1.transform.forward).ToString("F2") + " fore=" + ct.InverseTransformDirection(-fd).ToString("F2") + " bend=" + Vector3.Angle(fd, -h.forward).ToString("0") + " hand=" + ct.InverseTransformPoint(h.position).ToString("F2") + " foreEnd=" + ct.InverseTransformPoint(r.foreR.TransformPoint(new Vector3(0, 0, ForeLen))).ToString("F2") + " foreScale=" + r.foreR.lossyScale.ToString("F2") + " near=" + cam.nearClipPlane.ToString("F3") + " backDot=" + Vector3.Dot(h.right * hb.side, (ct.position - h.position).normalized).ToString("0.00"));
+                        }
+                        var hp = h.position;
+                        if (vi > 0)
+                        {
+                            r.transform.SetParent(null, true);
+                            var c0 = ct.position; var q0 = ct.rotation;
+                            if (vi == 1) { ct.position = c0 + (hp - c0) * 0.45f; ct.LookAt(hp); cam.fieldOfView = 40; }
+                            else { ct.position = hp + q0 * new Vector3(0.45f, 0.05f, 0.05f); ct.LookAt(hp); cam.fieldOfView = 40; }
+                        }
+                        yield return null; yield return Shot("gv_" + a[0] + "_v" + vi);
+                        Destroy(r.gameObject);
+                    }
+                }
+                labFingers = labPn = labElbowOfs = labRp = Vector3.zero; labTilt = float.NaN; labKnifeChar = 0;
+            }
+            if (LabWants("kanehand"))
+            {
+                // 凯恩手模特写：张开（姿势 0）/ 握拳 / 握枪，正面和侧面
+                var poses = new[] { HandPose.Make(Vector3.zero, Vector3.zero, Vector3.zero, Vector2.zero, 0, 0), HandPose.Fist, HandPose.Trigger };
+                for (int pi = 0; pi < poses.Length; pi++)
+                    for (int vi = 0; vi < 2; vi++)
+                    {
+                        var root = new GameObject("handLab").transform; root.position = LAB + new Vector3(0, 1.5f, 0);
+                        var hb = Models.BuildHand(root, Vector3.zero, Quaternion.identity, 1, C.Gunslinger, poses[pi], 1);
+                        hb.AimForearm(hb.transform.TransformPoint(new Vector3(0, 0, -0.4f)));
+                        LabCam(new Vector3(vi == 0 ? 0.25f : 0.02f, 1.62f, vi == 0 ? 0.02f : -0.28f), new Vector3(0, 1.5f, 0.0f), 40);
+                        yield return LabFrames(2); yield return Shot("kh_p" + pi + "_v" + vi);
+                        Destroy(root.gameObject);
+                    }
+            }
+            if (LabWants("kanefp"))
+            {
+                LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
+                for (int wid = -1; wid < GameData.Weapons.Length; wid++)
+                {
+                    if (wid >= 0 && GameData.Weapon(wid) == null) continue;
+                    rig = wid >= 0 ? Models.PvpViewModel(wid, C.Gunslinger) : Models.ViewModel(C.Gunslinger); viewModel = rig.transform; cid = C.Gunslinger;
+                    viewModel.SetParent(cam.transform, false); viewModel.localScale = Vector3.one * VM_SCALE; viewModel.localPosition = VM_HIP + rig.hipAdj; viewModel.localRotation = Quaternion.identity;
+                    yield return null; yield return Shot("kfp_" + (wid < 0 ? "rogue" : "w" + wid.ToString("00")));
+                    Destroy(viewModel.gameObject); rig = null; viewModel = null;
+                }
+            }
             if (LabWants("backgrid"))
             {
-                var bs = new[] { Vector3.zero, new Vector3(0, 0, -0.5f), new Vector3(0, 0, -1f), new Vector3(0, 0.5f, -0.6f), new Vector3(0.5f, 0, -0.8f), new Vector3(0, -0.5f, -0.6f) };
+                var bs = new[] { Vector3.zero, new Vector3(-0.35f, 0.2f, 1.0f), new Vector3(-0.45f, 0.4f, 0.8f), new Vector3(-0.15f, 0, 1.2f), new Vector3(-0.55f, 0.3f, 0.5f), new Vector3(-0.25f, 0.6f, 1.1f) };
                 for (int b = 0; b < bs.Length; b++)
-                    foreach (int kn in new[] { 0, 1, 5 })
+                    foreach (int kn in new[] { 0, 1, 2, 5, 7 })
                     {
                         labBack = bs[b]; yield return LabKnife(kn, 0, 0, 1);
                         foreach (var f in System.IO.Directory.GetFiles(labDir, "k" + kn + "_0_00.png")) System.IO.File.Move(f, System.IO.Path.Combine(labDir, "bg" + b + "_k" + kn + ".png"));
@@ -425,6 +501,8 @@ namespace RiftSquad
                 foreach (var v in views) Destroy(v.gameObject);
             }
             if (LabWants("kanehd")) yield return LabKane();
+            if (LabWants("kanegun")) yield return LabKaneGuns();
+            if (LabWants("kanetp")) yield return LabKaneTP();
             // ---------- 第一人称枪模 ----------
             if (LabWants("vm"))
             {
