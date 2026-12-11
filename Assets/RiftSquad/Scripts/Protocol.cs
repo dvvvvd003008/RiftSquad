@@ -43,7 +43,7 @@ namespace RiftSquad
         public List<int> ups = new List<int>();
         public int kn, ks, slot; // 装备的刀 / 皮肤 / 当前武器槽
         // ---- PVP ----
-        public int team, money, armor, wP = -1, wS = -1, q, deaths, assists; public bool helmet, eReady, prot, revealed; public float eCd;
+        public int team, money, armor, wP = -1, wS = -1, q, deaths, assists, rf; public bool helmet, eReady, prot, revealed; public float eCd;   // rf：可退款（bit0 主武器 / bit1 手枪 / bit2 护甲 / bit3-5 投掷物个数）
     }
     // PVP 场景物体：1 烟雾 2 燃烧区 3 能量护墙 4 电弧地雷 5 侦察箭
     public struct PvpObj { public int id, owner, team; public byte kind; public float x, y, z, t, a; }
@@ -191,7 +191,7 @@ namespace RiftSquad
                     w.Write((byte)p.kn); w.Write((byte)p.ks); w.Write((byte)p.slot);
                     if (s.pv != null)
                     {
-                        w.Write((byte)p.team); w.Write(p.money); w.Write((byte)p.armor); w.Write((sbyte)p.wP); w.Write((sbyte)p.wS); w.Write((byte)p.q);
+                        w.Write((byte)p.team); w.Write(p.money); w.Write((byte)p.armor); w.Write((sbyte)p.wP); w.Write((sbyte)p.wS); w.Write((byte)p.q); w.Write((byte)p.rf);
                         w.Write((short)p.deaths); w.Write((byte)p.assists); WH(w, p.eCd);
                         w.Write((byte)((p.helmet ? 1 : 0) | (p.eReady ? 2 : 0) | (p.prot ? 4 : 0) | (p.revealed ? 8 : 0)));
                     }
@@ -252,7 +252,7 @@ namespace RiftSquad
                     p.kn = r.ReadByte(); p.ks = r.ReadByte(); p.slot = r.ReadByte();
                     if (hasPv)
                     {
-                        p.team = r.ReadByte(); p.money = r.ReadInt32(); p.armor = r.ReadByte(); p.wP = r.ReadSByte(); p.wS = r.ReadSByte(); p.q = r.ReadByte();
+                        p.team = r.ReadByte(); p.money = r.ReadInt32(); p.armor = r.ReadByte(); p.wP = r.ReadSByte(); p.wS = r.ReadSByte(); p.q = r.ReadByte(); p.rf = r.ReadByte();
                         p.deaths = r.ReadInt16(); p.assists = r.ReadByte(); p.eCd = RH(r);
                         int pf = r.ReadByte(); p.helmet = (pf & 1) != 0; p.eReady = (pf & 2) != 0; p.prot = (pf & 4) != 0; p.revealed = (pf & 8) != 0;
                     }

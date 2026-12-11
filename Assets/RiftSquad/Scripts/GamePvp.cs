@@ -36,7 +36,7 @@ namespace RiftSquad
         int burstLeft; float burstT; int sprayN;
         public bool buyOpen;
         int pumpStage; bool pumpFirst, pumpStartEmpty; float pumpCycleStart;
-        int rigWid = -2; readonly int[] savedAmmo = new int[2]; readonly int[] savedWid = { -1, -1 };
+        bool pvpAmmoFresh; int rigWid = -2; readonly int[] savedAmmo = new int[2]; readonly int[] savedWid = { -1, -1 };
         int lastWP = -1, lastWS = -1;
         public float pvpBlind, pvpBlindMax;
         int spectateIdx; float pvpCleanT;
@@ -124,7 +124,9 @@ namespace RiftSquad
 
         void BuildPvpRig(WeaponDef w)
         {
-            if (rig != null && rig.wid >= 0) SaveRigAmmo();
+            // 新回合重建枪模时不能把上一回合剩的子弹存回去（否则同一把枪开局就是空弹夹 / 半弹夹）
+            if (rig != null && rig.wid >= 0 && !pvpAmmoFresh) SaveRigAmmo();
+            pvpAmmoFresh = false;
             if (viewModel != null) Destroy(viewModel.gameObject);
             rig = Models.PvpViewModel(w.id, cid);
             viewModel = rig.transform; muzzle = rig.muzzle; flash = rig.flash;
@@ -147,9 +149,11 @@ namespace RiftSquad
 
         void OnPvpBuyPhase()
         {
-            savedWid[0] = savedWid[1] = -1; rigWid = -2; pumpStage = 0; reloadT = 0; burstLeft = 0; sprayN = 0;
+            savedWid[0] = savedWid[1] = -1; rigWid = -2; pumpStage = 0; reloadT = 0; burstLeft = 0; sprayN = 0; pvpAmmoFresh = true;
             pvpBlind = 0; buyOpen = false;
             if (me != null) { lastWP = me.wP; lastWS = me.wS; SwitchSlot(me.wP >= 0 ? 0 : 2); }
+            // SwitchSlot 里会把当前枪的子弹存一次，所以清空记录必须放在它之后（否则上一回合剩的子弹会被带进新回合）
+            savedWid[0] = savedWid[1] = -1; pvpAmmoFresh = true; rigWid = -2;
             Sfx.Play("roundStart", 0.8f);
         }
 
@@ -169,7 +173,7 @@ namespace RiftSquad
         void PvpStartReload()
         {
             var w = CurWeapon; if (w == null) return;
-            burstLeft = 0;
+            burstLeft = 0; spentShells = Mathf.Max(0, MagSize() - ammo);
             if (rig != null) rig.fxSpawned = false;
             if (w.style == WStyle.Pump)
             {
@@ -201,7 +205,7 @@ namespace RiftSquad
         void PvpRecoil(WeaponDef w)
         {
             var k = GameData.RecoilKick(w, sprayN);
-            float m = (ads ? 0.9f : 1) * (1 - 0.15f * crouchK);
+            float m = (ads && w.optic != 2 ? 0.9f : 1) * (1 - 0.15f * crouchK);   // 带倍镜步枪开镜不减后坐（参考 CS 开镜步枪）
             pitch = Mathf.Clamp(pitch + k.x * m, -1.5f, 1.5f);
             yaw += k.y * m;
             recoilDebt += k.x * m * (w.kind == GunKind.Sniper || w.pistol ? 0.85f : 0.55f);
@@ -257,13 +261,14 @@ namespace RiftSquad
         static bool Throwable(UtilKind k) { return k == UtilKind.Frag || k == UtilKind.Flash || k == UtilKind.Smoke || k == UtilKind.Molotov || k == UtilKind.Dart; }
 
         // ---------------- 手持投掷物（参考 CS2 / Valorant）----------------
-        // Q / E 先把投掷物拿到手上（0.4 秒），按住左键 = 拉环准备过肩远投，按住右键 = 低手近抛，两个一起 = 中等力度；
-        // 拉环至少 0.28 秒，松开按键才出手，出手动画 0.3 秒后切回原来的武器。再按一次同一个键收起。
-        // 出手速度：满力 17.1 m/s（CS 的 675 单位/秒），力度系数 0.3 + 0.7 × 力度；视线自动抬高 (90-|俯仰|)×10/90 度；
-        // 继承玩家 1.25 倍的移动速度（跑投、跳投更远）。重力 8.1 m/s²，撞墙保留 45% 速度，地面滚动有摩擦。
+        // Q / E 先把投掷物拿到手上（0.4 秒），左键 = 过肩远抛（全力），右键 = 低手近抛（远抛的 1/3），两个一起 = 中等（2/3）；
+        // 力度只看「按下的是哪个键」，不看按了多久、也不看松开时的顺序（以前松开左键那一帧右键还按着就会变成近抛 = 肌无力）。
+        // 拉环至少 0.28 秒，松开才出手；出手动画 0.3 秒后切回原来的武器。再按一次同一个键收起。
+        // 远抛 19 m/s（CS2 约 750 单位/秒）；视线自动抬高 (90-|俯仰|)×10/90 度；继承玩家 1.25 倍水平速度和向上的速度（跑投、跳投更远），
+        // 下落中的向下速度不继承（以前落地前扔会被往下拽）。重力 8.1 m/s²，撞墙保留 45% 速度，地面滚动有摩擦。
         public int utilHold = -1; int utilSlot; UtilKind utilKind; float utilT, pinT, throwT = -1; int pinBtn; bool pinReleased; float throwStr;
         Transform utilVM, utilNade;
-        const float UtilEquip = 0.4f, PinTime = 0.28f, ThrowAnim = 0.3f, ThrowSpeed = 17.1f;
+        const float UtilEquip = 0.4f, PinTime = 0.28f, ThrowAnim = 0.3f, ThrowSpeed = 19f;
         void PvpUseUtil(int which) { PvpUseUtil(which, false); }
         void PvpUseUtil(int which, bool instant)
         {
@@ -319,26 +324,34 @@ namespace RiftSquad
             mouseDown = false; triggerPulled = false; ads = false;
             if (throwT >= 0 || utilT < UtilEquip) return;
             bool l = Binds.Held(Act.Fire), r = Binds.Held(Act.Aim);
-            if (pinBtn == 0 && (l || r)) { pinBtn = 1; pinT = 0; Sfx.Play("slideRel", 0.5f); }
+            if (pinBtn == 0 && (l || r)) { pinBtn = 1; pinT = 0; throwStr = l && r ? 0.5f : l ? 1f : 0f; Sfx.Play("slideRel", 0.5f); }
             if (pinBtn == 1)
             {
-                if (l || r) throwStr = l && r ? 0.5f : l ? 1f : 0f;   // 松开那一刻的按键决定力度
-                else pinReleased = true;
+                if (l && r) throwStr = 0.5f;          // 拉环过程中两个都按过 = 中等；只会升不会降
+                if (!l && !r) pinReleased = true;
                 if (pinReleased && pinT >= PinTime) { SendThrow(utilHold, throwStr); throwT = 0; Sfx.Play("whoosh", 0.7f); }
             }
         }
         void SendThrow(int which, float str)
         {
             // 抬高出手角：和 CS 一样，平视时抬 10°，越往上 / 下看抬得越少
-            float pitchDeg = pitch * Mathf.Rad2Deg;
-            float lift = (90 - Mathf.Abs(pitchDeg)) * 10f / 90f;
-            var dir = Quaternion.Euler(-(pitchDeg + lift), yaw * Mathf.Rad2Deg, 0) * Vector3.forward;
-            float spd = (utilKind == UtilKind.Dart ? 30f : ThrowSpeed) * (0.3f + 0.7f * Mathf.Clamp01(str));
-            var v = dir * spd + new Vector3(vel.x, vel.y, vel.z) * 1.25f;
-            if (v.magnitude < 1.6f) v = v.normalized * 1.6f;
+            var v = ThrowVelocity(pitch, yaw, str, new Vector3(vel.x, vel.y, vel.z), utilKind == UtilKind.Dart);
             var eye = pos + Vector3.up * EyeH + Right * 0.12f;
             Send(new ClientMsg { t = Msg.Util, i = which, o = eye, x = v.x, y = v.y, z = v.z });
             kick = 0.6f;
+        }
+        // 出手速度（QA 也用这个）：str 1 = 远抛，0.5 = 中，0 = 近抛
+        public static Vector3 ThrowVelocity(float pitchRad, float yawRad, float str, Vector3 playerVel, bool dart = false)
+        {
+            float pitchDeg = pitchRad * Mathf.Rad2Deg;
+            float lift = (90 - Mathf.Abs(pitchDeg)) * 10f / 90f;
+            var dir = Quaternion.Euler(-(pitchDeg + lift), yawRad * Mathf.Rad2Deg, 0) * Vector3.forward;
+            float k = str >= 0.75f ? 1f : str >= 0.25f ? 2f / 3f : 1f / 3f;
+            float spd = (dart ? 30f : ThrowSpeed) * k;
+            var inherit = new Vector3(playerVel.x, Mathf.Max(0, playerVel.y), playerVel.z) * 1.25f;
+            var v = dir * spd + inherit;
+            if (v.magnitude < 1.6f) v = v.normalized * 1.6f;
+            return v;
         }
         void AnimateUtil(float dt)
         {
@@ -437,8 +450,17 @@ namespace RiftSquad
                 var pp = go.AddComponent<PlayerPart>(); pp.pid = pid; pp.zone = zone;
             };
             // 和模型对齐：头跟着头的俯仰转；躯干从骨盆到脖子（含肩）；两条腿各一个盒子挂在腿骨上，蹲下时跟着弯
-            if (v.head != null) add(v.head, new Vector3(0, 0.015f, 0.02f), new Vector3(0.165f, 0, 0), 0, true);
             var root = v.inner != null ? v.inner : v.transform;
+            if (v.hitCustom)
+            {
+                add(v.head, v.hitHead, new Vector3(v.hitHeadR, 0, 0), 0, true);
+                add(root, v.hitTorsoC, v.hitTorsoS, 1, false);
+                add(v.legL, v.hitLegC, v.hitLegS, 2, false); add(v.legR, v.hitLegC, v.hitLegS, 2, false);
+                add(v.aim, new Vector3(0.1f * v.gunSide, -0.2f, 0.2f), new Vector3(0.5f, 0.2f, 0.34f), 1, false);
+                if (showHitboxes) DebugHitboxes(v);
+                return;
+            }
+            if (v.head != null) add(v.head, new Vector3(0, 0.015f, 0.02f), new Vector3(0.165f, 0, 0), 0, true);
             add(root, new Vector3(0, 1.28f, 0), new Vector3(0.62f, 0.76f, 0.4f), 1, false);
             if (v.legL != null && v.legR != null && v.legL != v.legR)
             {
@@ -490,9 +512,9 @@ namespace RiftSquad
         }
         static void SetOutline(PlayerView v, Material m)
         {
-            foreach (var r in v.GetComponentsInChildren<MeshRenderer>(true))
+            foreach (var r in v.GetComponentsInChildren<Renderer>(true))
             {
-                if (r.name == "dbg" || r.GetComponent<MeshFilter>() == null) continue;
+                if (!(r is SkinnedMeshRenderer) && (!(r is MeshRenderer) || r.name == "dbg" || r.GetComponent<MeshFilter>() == null)) continue;
                 var mats = r.sharedMaterials;
                 if (mats.Length == 0 || Mats.IsFx(mats[0])) continue;
                 var keep = new List<Material>();
@@ -540,6 +562,7 @@ namespace RiftSquad
                 vm.transform.SetParent(v.gunModel, false);
                 vm.transform.localPosition = new Vector3(0, 0.02f, w.pistol ? 0.08f : -0.02f);
                 vm.transform.localScale = Vector3.one * (w.pistol ? 1.0f : 0.82f);
+                Models.SetHDGrips(v, vm, w.pistol ? 1.0f : 0.82f);
                 foreach (var r in vm.GetComponentsInChildren<Renderer>(true)) if (!Mats.IsFx(r.sharedMaterial)) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
                 Destroy(vm);   // 只要模型，不要 GunRig 组件
                 remoteWid[pb.id] = wid;

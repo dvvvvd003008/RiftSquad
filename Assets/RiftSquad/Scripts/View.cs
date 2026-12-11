@@ -28,6 +28,9 @@ namespace RiftSquad
         public List<Transform> mechArms = new List<Transform>(); public Transform drone, eye; public float lastYaw, turnVel;
         public Transform melee, gunModel, aim; // 第三人称近战武器 / 枪模 / 瞄准枢轴
         public int knife = -1, skin = -1, slot; public float swingT, swingDur; public int swingK;
+        // 高精度角色：枪拿在哪一侧（-1 = 原来的程序化角色，+1 = 右手 / +X），命中框尺寸（挂在枢轴上）
+        public float gunSide = -1;
+        public bool hitCustom; public Vector3 hitHead, hitTorsoC, hitTorsoS, hitLegC, hitLegS; public float hitHeadR;
     }
 
     // 第一人称枪模的可动画部件

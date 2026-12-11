@@ -294,6 +294,7 @@ namespace RiftSquad
                 }
                 RR(new Rect(cx - 1, cy - 1, 2, 2), col, 1);
             }
+            if (cfDot && me != null && Alive && !scopeOn) { RR(new Rect(cx - 3, cy - 3, 6, 6), new Color(0, 0, 0, 0.6f), 3); RR(new Rect(cx - 2, cy - 2, 4, 4), new Color(1, 1, 1, 0.95f), 2); }   // 防晕：中心点常驻
             hitPop = Mathf.Max(0, hitPop - dt * 6);
             if (hitmarkerT > 0)
             {
@@ -488,7 +489,7 @@ namespace RiftSquad
             if (!free) Label(new Rect(r.xMax - 330, r.y + 14, 300, 46), "$ " + me.money, sHuge, MONEY, true);
             else Label(new Rect(r.xMax - 430, r.y + 22, 400, 30), "死斗模式：全部免费", sRight, MONEY);
             float timeLeft = latest.pv.timer;
-            if (latest.ph == Phase.Buy) Label(new Rect(r.x + 160, r.y + 28, 400, 24), "购买时间剩余 " + Mathf.CeilToInt(timeLeft) + " 秒 · 按 " + Binds.Name(Act.Buy) + " / Esc 关闭", sSmall, GameData.Hex(0xa8b0c4));
+            if (latest.ph == Phase.Buy) Label(new Rect(r.x + 160, r.y + 28, 760, 24), "购买时间剩余 " + Mathf.CeilToInt(timeLeft) + " 秒 · 按 " + Binds.Name(Act.Buy) + " / Esc 关闭 · 本回合买的可右键原价退款", sSmall, GameData.Hex(0xa8b0c4));
             string[] cats = { "手枪", "冲锋枪 / 霰弹枪", "步枪", "狙击枪 / 机枪", "装备" };
             int[][] items = { new[] { 0, 1, 2 }, new[] { 3, 12, 4 }, new[] { 5, 6, 7, 11 }, new[] { 8, 9, 10 }, new[] { Sim.BuyKevlar, Sim.BuyHelmet, Sim.BuyUtil } };
             float colW = 240, x0 = r.x + 24, y0 = r.y + 76;
@@ -561,6 +562,8 @@ namespace RiftSquad
             else if (id == Sim.BuyHelmet) { name = "重甲"; price = me.helmet || me.armor >= GameData.LightArmor ? GameData.HelmetUpgrade : GameData.HelmetPrice; owned = me.armor >= GameData.HeavyArmor; sub = "护甲 50"; }
             else { name = kit.qName; price = kit.qPrice; owned = me.q >= kit.qMax; sub = "Q 投掷物 · 持有 " + me.q + "/" + kit.qMax; if (free) { owned = true; sub = "死斗禁用"; } }
             can = !owned && (free || me.money >= price);
+            // 可退款：这一回合自己买的、还没用过（主机同步过来的 rf 位）
+            int rfN = free || latest.ph != Phase.Buy ? 0 : w != null ? ((me.rf & (w.pistol ? 2 : 1)) != 0 && owned ? 1 : 0) : id == Sim.BuyUtil ? (me.rf >> 3) & 7 : (me.rf & 4) != 0 && owned && (id == Sim.BuyHelmet ? me.helmet : !me.helmet) ? 1 : 0;
             bool hover = r.Contains(Event.current.mousePosition);
             if (hover) buyHover = id;
             var acc = w != null ? Models.WeaponAccent(w.id) : MONEY;
@@ -570,13 +573,25 @@ namespace RiftSquad
             Label(new Rect(r.x + 20, r.y + 10, r.width - 26, 26), "<b>" + name + "</b>", sText, can || owned ? Color.white : GameData.Hex(0x6a7080));
             if (r.height >= 90) Label(new Rect(r.x + 20, r.y + 38, r.width - 26, 20), sub, sTiny, GameData.Hex(0x8890a4));
             string ps = owned ? "已拥有" : free ? "免费" : "$" + price;
+            if (rfN > 0)
+            {   // 退款标记：右上角小标签
+                var tg = new Rect(r.xMax - 92, r.y + 8, 84, 22);
+                RR(tg, new Color(0.95f, 0.75f, 0.2f, 0.9f), 5);
+                Label(tg, "<b>可退款</b>" + (id == Sim.BuyUtil && rfN > 1 ? "×" + rfN : ""), sCenter, new Color(0.1f, 0.08f, 0.02f));
+                if (owned) ps = "已拥有 · " + (hover ? "点击退款" : "可退款");
+                else if (hover) ps = "$" + price + " · 右键退款";
+            }
             float py = r.height < 90 ? 48 : 62; Label(new Rect(r.x + 20, r.y + py, r.width - 30, 26), ps, sText, owned ? MONEY : can ? MONEY : GameData.Hex(0xff6a5a));
             if (w != null)
             {
                 int hk = GameData.ShotsToKill(w, 0, 10, true, true), bk = GameData.ShotsToKill(w, 1, 10, true, true);
                 Label(new Rect(r.x + 90, r.y + py + 2, r.width - 100, 22), "爆头 " + hk + " · 身体 " + bk, sRight, GameData.Hex(0x8890a4));
             }
+            // 右键 = 退款；已拥有的再点一次左键也是退款
+            if (hover && rfN > 0 && Event.current.type == EventType.MouseDown && Event.current.button == 1)
+            { Send(new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + id }); Sfx.Play("uiClick", 0.7f); Event.current.Use(); return false; }
             bool click = GUI.Button(r, GUIContent.none, GUIStyle.none);
+            if (click && owned && rfN > 0) { Send(new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + id }); Sfx.Play("uiClick", 0.7f); return false; }
             if (click && !can) Sfx.Play("empty", 0.5f);
             return click && can;
         }

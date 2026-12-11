@@ -99,7 +99,8 @@ namespace RiftSquad
                         if (p > 0.28f && lastReloadStep < 2)
                         {
                             Step(2, "shell", 0.5f);
-                            if (r.cyl != null) for (int i = 0; i < 6; i++) { var ct = cam.transform; Effects.Shell(r.cyl.position + ct.forward * 0.02f, -ct.up * Random.Range(1, 2.5f) + Random.insideUnitSphere * 0.6f + new Vector3(vel.x, 0, vel.z), ct.rotation, pos.y, false); }
+                            // 只倒出打空的弹壳（打了几发掉几枚），顺着重力往下掉，不往四周喷
+                            if (r.cyl != null) for (int i = 0; i < Mathf.Min(6, spentShells); i++) { var ct = cam.transform; Effects.Shell(r.cyl.position + ct.forward * 0.02f + Random.insideUnitSphere * 0.012f, Vector3.down * Random.Range(0.6f, 1.2f) + Random.insideUnitSphere * 0.15f + new Vector3(vel.x, 0, vel.z), ct.rotation, pos.y, false); }
                         }
                         // 速装器
                         float load = Ease(0.46f, 0.62f, p);

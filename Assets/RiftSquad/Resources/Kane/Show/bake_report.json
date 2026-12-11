@@ -1,0 +1,30 @@
+{
+  "sourceSha256": "C5FDF3EDD60DFE39C0A51697BCDCE8474CD8085CDA1C27E9F39E9B86BDAD05F5",
+  "rigVersion": 3,
+  "lods": [
+    {
+      "lod": "LOD0",
+      "bodyTris": 49999,
+      "gunTris": 6000,
+      "tex": 2048
+    },
+    {
+      "lod": "LOD1",
+      "bodyTris": 19999,
+      "gunTris": 2500,
+      "tex": 1024
+    },
+    {
+      "lod": "LOD2",
+      "bodyTris": 8000,
+      "gunTris": 999,
+      "tex": 1024
+    },
+    {
+      "lod": "LOD3",
+      "bodyTris": 2500,
+      "gunTris": 300,
+      "tex": 512
+    }
+  ]
+}

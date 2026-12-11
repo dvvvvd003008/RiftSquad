@@ -11,6 +11,31 @@ namespace RiftSquad
         public int botPvpHits, botPvpShots;
 
         public static string pvpShotDir;
+        // 开发用：截买枪（退款标记）、对局中设置菜单、转视角动态模糊
+        System.Collections.IEnumerator PvpUiShots()
+        {
+            System.Action<string> Cap = nm => { System.IO.Directory.CreateDirectory(pvpShotDir); ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(pvpShotDir, nm + ".png")); };
+            while (latest == null || me == null || latest.ph != Phase.Buy) yield return null;
+            yield return new WaitForSeconds(1.2f);
+            buyOpen = true;
+            Send(new ClientMsg { t = Msg.Buy, i = me.money >= 2700 ? 5 : 2 });
+            Send(new ClientMsg { t = Msg.Buy, i = Sim.BuyKevlar });
+            yield return new WaitForSeconds(0.8f);
+            Cap("ui_buy_refund");
+            yield return new WaitForSeconds(0.3f);
+            buyOpen = false;
+            while (latest.ph != Phase.Round) yield return null;
+            yield return new WaitForSeconds(3f);
+            pauseOpen = true; settingsOpen = true; settingsTab = 1;
+            yield return new WaitForSeconds(0.4f); Cap("ui_comfort");
+            yield return new WaitForSeconds(0.3f); settingsOpen = false;
+            yield return new WaitForSeconds(0.4f); Cap("ui_pause_pvp");
+            yield return new WaitForSeconds(0.3f); pauseOpen = false;
+            yield return new WaitForSeconds(1f);
+            Cap("ui_blur_still");
+            yield return new WaitForSeconds(0.5f);
+            for (int i = 0; i < 6; i++) { yaw += 0.09f; if (i == 5) Cap("ui_blur_turn"); yield return null; }
+        }
         IEnumerator PvpBotRun(string mp, int pvpMode, int pvpMap, int need, float dur)
         {
             float nextShot = 6; int shotN = 0;
@@ -42,6 +67,7 @@ namespace RiftSquad
             int[] prefs = { 5, 6, 7, 3, 4, 8, 9, 10 };
             int pref = prefs[rnd.Next(prefs.Length)];
             float tStart = Time.time, strafeT = 0, strafe = 1, utilT = 5, switchT = 8, stuckT = 0; Vector3 lastPos = pos;
+            if (pvpShotDir != null) StartCoroutine(PvpUiShots());
             int rounds = 0, buys = 0, utils = 0, lastRound = -1, reloads = 0, inspects = 0; Phase lastPh = Phase.Lobby;
             var weaponsUsed = new System.Collections.Generic.HashSet<int>();
             var phases = new System.Text.StringBuilder();
@@ -50,7 +76,12 @@ namespace RiftSquad
                 yield return null;
                 if (latest == null || me == null || map == null || !Pvp) continue;
                 var pv = latest.pv;
-                if (latest.ph != lastPh) { phases.Append(latest.ph + "@" + (Time.time - tStart).ToString("0") + " "); lastPh = latest.ph; }
+                if (latest.ph != lastPh)
+                {
+                    phases.Append(latest.ph + "@" + (Time.time - tStart).ToString("0") + " "); lastPh = latest.ph;
+                    // 回合开始时检查：手上的枪必须是满弹夹（以前同一把枪会带着上一回合剩的子弹进入新回合）
+                    if (latest.ph == Phase.Round && GunSlot && CurWeapon != null && reloadT <= 0 && ammo < MagSize()) { errors++; errList.Add("round start ammo " + ammo + "/" + MagSize() + " wid " + CurWeapon.id); }
+                }
                 if (latest.ph == Phase.MatchEnd) break;
                 if (pvpShotDir != null && Time.time - tStart > nextShot && shotN < 40)
                 {

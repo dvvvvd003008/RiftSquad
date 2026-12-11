@@ -9,7 +9,7 @@ namespace RiftSquad
     public partial class Game
     {
         // 每次发新版：改这里的版本号，再运行项目根目录的「发布更新到GitHub.ps1」
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         const string ReleaseApi = "https://api.github.com/repos/dvvvvd003008/RiftSquad/releases/latest";
 
         [System.Serializable] class GhRelease { public string tag_name, name, body, html_url; }

@@ -1,0 +1,24 @@
+{
+  "note": "每一级都直接从原始高模烘焙，不从上一级再减。要提高精度：改这里的数字再跑脚本（见 docs/art_pipeline.md）",
+  "source": "src/凯恩新模型.glb",
+  "output": "Assets/RiftSquad/Resources/Kane/Show",
+  "lods": [
+    { "name": "LOD0", "bodyTris": 50000, "gunTris": 6000, "tex": 2048 },
+    { "name": "LOD1", "bodyTris": 20000, "gunTris": 2500, "tex": 1024 },
+    { "name": "LOD2", "bodyTris": 8000,  "gunTris": 1000, "tex": 1024 },
+    { "name": "LOD3", "bodyTris": 2500,  "gunTris": 300,  "tex": 512 }
+  ],
+  "game": {
+    "note": "游戏里会动的凯恩：T-pose 模型（Tools/bake_game.py）",
+    "source": "src/凯恩1.glb",
+    "partsSource": "src/凯恩2.glb",
+    "partsScale": 15.8604,
+    "output": "Assets/RiftSquad/Resources/Kane/Game",
+    "lods": [
+      { "name": "LOD0", "tris": 50000, "tex": 2048 },
+      { "name": "LOD1", "tris": 20000, "tex": 1024 },
+      { "name": "LOD2", "tris": 8000,  "tex": 1024 },
+      { "name": "LOD3", "tris": 2500,  "tex": 512 }
+    ]
+  }
+}

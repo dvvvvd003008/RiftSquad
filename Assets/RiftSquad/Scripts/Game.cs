@@ -70,7 +70,7 @@ namespace RiftSquad
             playerName = PlayerPrefs.GetString("rift_name", "");
             selChar = Mathf.Clamp(PlayerPrefs.GetInt("rift_char", 0), 0, GameData.Chars.Length - 1);
             joinIp = PlayerPrefs.GetString("rift_ip", ""); joinCode = PlayerPrefs.GetString("rift_code", "");
-            sens = PlayerPrefs.GetFloat("rift_sens", 1); fov = PlayerPrefs.GetFloat("rift_fov", 80);
+            sens = PlayerPrefs.GetFloat("rift_sens", 1); fov = PlayerPrefs.GetFloat("rift_fov", Comfort.DefFov);
             Sfx.Init(gameObject); Music.Init(gameObject);
             SetupScene();
             InitUI();
@@ -196,7 +196,7 @@ namespace RiftSquad
             pickedFloor = -1;
         }
 
-        public void Pause(bool on) { if (host != null && solo) host.paused = on; }
+        public void Pause(bool on) { if (host != null && solo && !Pvp) host.paused = on; }
 
         // ================= 快照 =================
         void OnSnap(Snapshot s)
@@ -289,6 +289,8 @@ namespace RiftSquad
             {
                 if (pauseOpen) { pauseOpen = false; Lock(); Pause(false); }
                 else if (latest.ph == Phase.Playing || latest.ph == Phase.Clear) { pauseOpen = true; Unlock(); Pause(true); }
+                // PVP：对局里也能打开菜单改设置；游戏不暂停，只是屏蔽操作、显示鼠标（买枪界面开着时 Esc 先关买枪界面）
+                else if (Pvp && !buyOpen && latest.ph != Phase.Lobby && latest.ph != Phase.MatchEnd) { pauseOpen = true; Unlock(); }
             }
             showTab = Binds.Held(Act.Score);
             for (int i = 0; i < 4; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i)) PickUpgrade(i);
@@ -318,6 +320,7 @@ namespace RiftSquad
         Vector3 MoveDir()
         {
             if (autoMode && playFloors > 0) return autoMoveDir;
+            if (pauseOpen) return Vector3.zero;   // 菜单开着：不走动（PVP 菜单不暂停游戏）
             float f = (Binds.Held(Act.Forward) ? 1 : 0) - (Binds.Held(Act.Back) ? 1 : 0);
             float r = (Binds.Held(Act.Right) ? 1 : 0) - (Binds.Held(Act.Left) ? 1 : 0);
             var v = Fwd * f + Right * r;
@@ -701,14 +704,19 @@ namespace RiftSquad
             bool sniperScope = ads && Alive && (Pvp ? CurWeapon != null && CurWeapon.optic == 3 : cid == C.Sniper);
             opticOn = Pvp && ads && Alive && CurWeapon != null && (CurWeapon.optic == 1 || CurWeapon.optic == 2) && adsBlend > 0.82f ? CurWeapon.optic : 0;
             // 后坐回正：停火一小段时间后把枪口慢慢拉回原位
-            if (Time.time - lastFireT > 0.09f && recoilDebt > 0)
+            // PVP：必须真正停火（超过一个射击间隔）才开始回正；以前固定 0.09 秒，比步枪射击间隔还短，连射时每两发之间就自动回正，等于没有后坐力
+            float recWait = 0.09f;
+            if (Pvp && CurWeapon != null && CurWeapon.rate > 0) recWait = 1f / (CurWeapon.rate * (ads && CurWeapon.optic > 0 ? CurWeapon.adsRate : 1)) + 0.06f;
+            if (Time.time - lastFireT > recWait && recoilDebt > 0)
             {
                 float r = Mathf.Min(recoilDebt, dt * (2.2f + recoilDebt * 9));
                 pitch -= r; recoilDebt -= r;
                 float ry = recoilYawDebt * Mathf.Clamp01(dt * 8); yaw -= ry; recoilYawDebt -= ry;
             }
             fovKick = Mathf.Lerp(fovKick, 0, Mathf.Clamp01(dt * 10));
-            float targetFov = fov / (ads && Alive ? ZoomFactor : 1) + fovKick + (dashT > 0 ? 6 : 0);
+            // 舒适度设置每 0.5 秒读一次（改了马上生效，又不用每帧读 PlayerPrefs）
+            if (Time.unscaledTime > cfReadT) { cfReadT = Time.unscaledTime + 0.5f; cfBob = Comfort.Bob; cfShake = Comfort.Shake; cfSway = Comfort.Sway; cfFovFx = Comfort.FovFx; cfTilt = Comfort.Tilt; cfDot = Comfort.Dot; }
+            float targetFov = fov / (ads && Alive ? ZoomFactor : 1) + (fovKick + (dashT > 0 ? 6 : 0)) * cfFovFx;   // 防晕：冲刺 / 开火的 FOV 变化可调
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, Mathf.Clamp01(dt * 18));
             scopeOn = sniperScope && cam.fieldOfView < fov / 2;
             if (viewModel != null) viewModel.gameObject.SetActive(!scopeOn && opticOn == 0 && Alive && GunSlot && CurGun != null && utilHold < 0);
@@ -735,21 +743,22 @@ namespace RiftSquad
             Spring(ref camKick, ref camKickVel, 260, 22, dt);
             shake = Mathf.Max(0, shake - dt * 1.6f);
             float sh = shake * shake, tt = Time.time * 22;
+            sh *= cfShake;
             Vector3 shakePos = new Vector3(Mathf.PerlinNoise(tt, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, tt) - 0.5f, 0) * sh * 0.5f;
             Vector3 shakeRot = new Vector3(Mathf.PerlinNoise(tt, 3.1f) - 0.5f, Mathf.PerlinNoise(5.3f, tt) - 0.5f, Mathf.PerlinNoise(tt, 9.7f) - 0.5f) * sh * 7f;
             float speedH = new Vector2(vel.x, vel.z).magnitude;
             float bobAmt = onGround ? Mathf.Clamp01(speedH / 7f) : 0;
-            float headBob = Mathf.Sin(bob * 2) * 0.035f * bobAmt * (ads ? 0.3f : 1);
+            float headBob = Mathf.Sin(bob * 2) * 0.035f * bobAmt * (ads ? 0.3f : 1) * cfBob;
             int stepIdx = Mathf.FloorToInt(bob * 2 / Mathf.PI + 0.5f);
             if (stepIdx != lastStepIdx) { if (bobAmt > 0.3f && screen == UiScreen.InGame) Sfx.Play("step" + (stepIdx % 3 + 3) % 3, 0.12f + bobAmt * 0.12f); lastStepIdx = stepIdx; }
             landKick = Mathf.Max(0, landKick - dt * 3);
-            var cp = new Vector3(pos.x, pos.y + eye + headBob - landKick * 0.08f, pos.z);
+            var cp = new Vector3(pos.x, pos.y + eye + headBob - landKick * 0.08f * cfBob, pos.z);
             cam.transform.position = cp + Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0) * shakePos;
             // 冲刺时镜头侧倾
             float dashRoll = 0;
             if (dashT > 0 || chargeT > 0) dashRoll = -Vector3.Dot(dashDir, Right) * 5f;
-            dashTiltV = Mathf.Lerp(dashTiltV, dashRoll, Mathf.Clamp01(dt * 12));
-            float strafe = -Vector3.Dot(new Vector3(vel.x, 0, vel.z), Right) * 0.18f;
+            dashTiltV = Mathf.Lerp(dashTiltV, dashRoll * cfTilt, Mathf.Clamp01(dt * 12));
+            float strafe = -Vector3.Dot(new Vector3(vel.x, 0, vel.z), Right) * 0.18f * cfTilt;
             recoil = Mathf.Max(0, recoil - dt * 4);
             cam.transform.rotation = Quaternion.Euler(-pitch * Mathf.Rad2Deg - camKick * 0.06f + shakeRot.x, yaw * Mathf.Rad2Deg + shakeRot.y, (me != null && me.dn ? 17 : 0) + dashTiltV + strafe + shakeRot.z);
             if (utilHold >= 0) AnimateUtil(dt);
@@ -759,6 +768,7 @@ namespace RiftSquad
         }
 
         float dashTiltV; int lastStepIdx;
+        float cfReadT = -1, cfBob = Comfort.DefBob, cfShake = Comfort.DefShake, cfSway = Comfort.DefSway, cfFovFx = Comfort.DefFovFx, cfTilt = Comfort.DefTilt; public bool cfDot;
 
         // 第一人称枪模：弹簧后坐 + 惯性摆动 + 走路摆动 + 瞄准对齐准星 + 换弹动画
         void AnimateViewModel(float dt, float bobAmt)
@@ -767,7 +777,7 @@ namespace RiftSquad
             Spring(ref vmRot, ref vmRotVel, 200, 17, dt);
             kick = Mathf.Max(0, kick - dt * 6);
             // 惯性摆动（鼠标）
-            var swayT = new Vector2(Mathf.Clamp(-mouseDelta.x * 0.006f, -0.03f, 0.03f), Mathf.Clamp(-mouseDelta.y * 0.006f, -0.03f, 0.03f));
+            var swayT = new Vector2(Mathf.Clamp(-mouseDelta.x * 0.006f, -0.03f, 0.03f), Mathf.Clamp(-mouseDelta.y * 0.006f, -0.03f, 0.03f)) * cfSway;
             if (ads) swayT *= 0.25f;
             sway = Vector2.Lerp(sway, swayT, Mathf.Clamp01(dt * 10));
             float adsK = ads ? 1 : 0;
@@ -775,7 +785,7 @@ namespace RiftSquad
             var hip = VM_HIP + (rig != null ? rig.hipAdj : Vector3.zero);
             var aim = rig != null ? new Vector3(0, -rig.sightY * VM_SCALE, 0.26f) : new Vector3(0, -0.12f, 0.3f);
             var basePos = Vector3.Lerp(hip, aim, adsBlend);
-            float bAmp = Mathf.Lerp(1, 0.15f, adsBlend) * bobAmt;
+            float bAmp = Mathf.Lerp(1, 0.15f, adsBlend) * bobAmt * cfSway;
             var bobOff = new Vector3(Mathf.Sin(bob) * 0.012f, -Mathf.Abs(Mathf.Cos(bob)) * 0.01f, 0) * bAmp;
             // 冲刺 / 空中
             var moveOff = Vector3.zero;
@@ -993,6 +1003,7 @@ namespace RiftSquad
                 {
                     if (v != null) Destroy(v.gameObject);
                     v = Models.Player(pb.c, pb.n); playerObjs[pb.id] = v;
+                    if (!Pvp && v.GetComponent<CharHDRig>() != null) Models.SetHDGun(v, true);   // 肉鸽：凯恩拿巨型左轮
                     if (Pvp) AddHitboxes(v, pb.id);
                 }
                 v.gameObject.SetActive(!pb.dead);

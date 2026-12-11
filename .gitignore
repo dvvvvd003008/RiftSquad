@@ -51,3 +51,6 @@ Screenshots_*.png
 
 # local reference videos (not tracked)
 docs/ref/
+
+# 角色原始高模（太大，不进普通 git）
+Art/*/src/

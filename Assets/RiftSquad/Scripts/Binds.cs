@@ -101,4 +101,29 @@ namespace RiftSquad
             return false;
         }
     }
+    // 舒适度 / 防晕设置（存 PlayerPrefs）。晕 3D 主要来自：视野角太小、镜头晃动 / 侧倾、屏幕震动、FOV 忽大忽小、帧率不稳。
+    // 取值和依据见 docs/research.md「防晕」一节。
+    public static class Comfort
+    {
+        public const float DefFov = 90, DefBob = 0.5f, DefShake = 0.6f, DefSway = 0.7f, DefFovFx = 0.5f, DefTilt = 0.4f, DefBlur = 0.35f;
+        static float F(string k, float d) { return PlayerPrefs.GetFloat(k, d); }
+        public static float Bob { get { return F("rift_cf_bob", DefBob); } set { PlayerPrefs.SetFloat("rift_cf_bob", Mathf.Clamp01(value)); } }        // 走路镜头起伏 + 落地下沉
+        public static float Shake { get { return F("rift_cf_shake", DefShake); } set { PlayerPrefs.SetFloat("rift_cf_shake", Mathf.Clamp01(value)); } }  // 受击 / 爆炸 / 开火屏幕震动
+        public static float Sway { get { return F("rift_cf_sway", DefSway); } set { PlayerPrefs.SetFloat("rift_cf_sway", Mathf.Clamp01(value)); } }     // 武器摆动
+        public static float FovFx { get { return F("rift_cf_fovfx", DefFovFx); } set { PlayerPrefs.SetFloat("rift_cf_fovfx", Mathf.Clamp01(value)); } } // 冲刺 / 霰弹枪开火的 FOV 变化
+        public static float Tilt { get { return F("rift_cf_tilt", DefTilt); } set { PlayerPrefs.SetFloat("rift_cf_tilt", Mathf.Clamp01(value)); } }     // 冲刺 / 横移时镜头侧倾
+        public static bool Dot { get { return PlayerPrefs.GetInt("rift_cf_dot", 0) == 1; } set { PlayerPrefs.SetInt("rift_cf_dot", value ? 1 : 0); } }  // 屏幕中心点常驻
+        public static bool Blur { get { return PlayerPrefs.GetInt("rift_cf_blur", 1) == 1; } set { PlayerPrefs.SetInt("rift_cf_blur", value ? 1 : 0); } }
+        public static float BlurAmt { get { return F("rift_cf_bluramt", DefBlur); } set { PlayerPrefs.SetFloat("rift_cf_bluramt", Mathf.Clamp01(value)); } }
+        // 「防晕预设」一键套用；返回建议的 FOV
+        public static float ApplyPreset()
+        {
+            Bob = 0.15f; Shake = 0.25f; Sway = 0.35f; FovFx = 0; Tilt = 0; Dot = true; Blur = true; BlurAmt = 0.35f;
+            return 95;
+        }
+        public static void ResetDefaults()
+        {
+            Bob = DefBob; Shake = DefShake; Sway = DefSway; FovFx = DefFovFx; Tilt = DefTilt; Dot = false; Blur = true; BlurAmt = DefBlur;
+        }
+    }
 }

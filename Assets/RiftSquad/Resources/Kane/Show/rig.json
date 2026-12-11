@@ -1,0 +1,45 @@
+{
+  "version": 3,
+  "note": "两套模型：顶层 gun 给展示模型（凯恩新模型.glb，举枪姿势）拆左轮；game 给游戏模型（凯恩1/2.glb，T-pose）的部位、配色、骨骼、风衣弹簧骨。坐标都是 glTF 模型空间（Y 向上、面朝 +Z、右手在 -X；脚底 y=-0.952），Unity 侧会把 x 取反。",
+  "gun": {
+    "note": "巨型左轮：在展示模型右后方竖着，枪管朝 +Y。盒子按三角形中心挑出",
+    "boxMin": [-0.7, -0.4, -0.7],
+    "boxMax": [-0.09, 0.95, -0.2],
+    "minComponentInside": 0.9,
+    "grip": [-0.3, -0.12, -0.3],
+    "barrelDir": [0, 1, 0]
+  },
+  "game": {
+    "parts": [
+      { "name": "coat",   "mat": "leather", "rules": [ { "inner": true, "mat": "lining" } ] },
+      { "name": "body",   "mat": "cloth", "rules": [ { "y": [0.3, 0.62], "mat": "darksteel" }, { "y": [0.13, 0.26], "mat": "belt" }, { "y": [0.17, 0.22], "absx": [0.0, 0.05], "mat": "brass" }, { "y": [-0.46, -0.3], "mat": "steel" }, { "y": [-1, -0.62], "mat": "leather" } ] },
+      { "name": "scarf",  "mat": "scarf" },
+      { "name": "armL",   "mat": "steel" },
+      { "name": "head",   "mat": "hat", "rules": [ { "y": [0, 0.79], "mat": "darksteel" } ] },
+      { "name": "collar", "mat": "leather" },
+      { "name": "armR",   "mat": "steel" }
+    ],
+    "palette": {
+      "leather":   { "color": [0.1, 0.08, 0.07],   "metal": 0.0,  "smooth": 0.38 },
+      "lining":    { "color": [0.5, 0.13, 0.14],   "metal": 0.0,  "smooth": 0.2 },
+      "scarf":     { "color": [0.55, 0.15, 0.17],  "metal": 0.0,  "smooth": 0.15 },
+      "cloth":     { "color": [0.09, 0.09, 0.1],   "metal": 0.0,  "smooth": 0.15 },
+      "hat":       { "color": [0.08, 0.07, 0.065], "metal": 0.0,  "smooth": 0.28 },
+      "steel":     { "color": [0.34, 0.35, 0.38],  "metal": 0.85, "smooth": 0.55 },
+      "darksteel": { "color": [0.2, 0.2, 0.22],    "metal": 0.8,  "smooth": 0.45 },
+      "belt":      { "color": [0.28, 0.17, 0.1],   "metal": 0.0,  "smooth": 0.3 },
+      "brass":     { "color": [0.6, 0.43, 0.2],    "metal": 0.9,  "smooth": 0.6 }
+    },
+    "coatAxisZ": 0.0,
+    "edgeWear": 0.35,
+    "jointOverride": {},
+    "heightTarget": 2.0,
+    "radius": { "body": 0.17, "head": 0.13, "thigh": 0.09, "shin": 0.07, "upperArm": 0.07, "foreArm": 0.06 },
+    "coat": {
+      "note": "风衣（coat 块）：hemTop 以下跟着 4 条弹簧骨链摆（挂在髋上，和腿胶囊碰撞）；hemTop 以上（含袖子）按距离绑躯干 / 手臂",
+      "hemTop": 0.1, "hemBottom": -0.8,
+      "chains": [ { "name": "coatF", "angle": 0 }, { "name": "coatL", "angle": 90 }, { "name": "coatB", "angle": 180 }, { "name": "coatR", "angle": 270 } ],
+      "segments": 3, "stiffness": 30, "damping": 7, "legRadius": 0.13
+    }
+  }
+}

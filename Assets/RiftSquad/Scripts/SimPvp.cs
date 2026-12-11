@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace RiftSquad
 {
+    public class BuyRec { public int item, price, prevW = -1, prevAmmo, prevArmor; public bool prevHelmet, used; public string name = ""; }
     public class SNade { public int id, owner, team; public UtilKind kind; public float x, y, z, vx, vy, vz, fuse, rest; public bool stuck; }
     public class SPvpObj { public int id, owner, team; public byte kind; public float x, y, z, t, a, tick; public bool armed; public int pulses; }
 
@@ -84,7 +85,7 @@ namespace RiftSquad
             {
                 if (mode == PvpMode.FFA && p.team != 0) p.team = 1;
                 p.kills = p.deaths = p.assists = 0; p.dmg = 0;
-                p.money = GameData.StartMoney; p.armor = 0; p.helmet = false; p.wP = -1; p.wS = 0; p.q = 0;
+                p.money = GameData.StartMoney; p.armor = 0; p.helmet = false; p.wP = -1; p.wS = 0; p.q = 0; p.buys.Clear();
                 p.ups.Clear(); p.offers = null; p.downed = false; p.c = Mathf.Clamp(p.c, 0, GameData.Chars.Length - 1);
                 p.stats = PvpStats();
             }
@@ -102,6 +103,7 @@ namespace RiftSquad
         {
             round++;
             phase = Phase.Buy;
+            foreach (var bp in Players) bp.buys.Clear();   // 上回合买的 / 留下的都不能退
             pvpTimer = mode == PvpMode.Duel ? GameData.DuelBuyTime : GameData.BuyTime;
             nades.Clear(); objs.Clear(); dynObs.Clear(); proj.Clear();
             bool halfStart = round == halfRound + 1;
@@ -266,8 +268,62 @@ namespace RiftSquad
             if (mode == PvpMode.FFA) return phase == Phase.Round;
             return phase == Phase.Buy;
         }
+        // ---------------- 退款（参考 Valorant）----------------
+        // 购买时间内、这一回合自己买的东西可以原价退：武器退了换回买之前手上那把（连同子弹），护甲退回买之前的护甲，投掷物退掉一个。
+        // 开过火的武器、扔出去的投掷物、上回合留下的东西都不能退（每回合开始清空记录）。死斗模式全部免费，不需要退款。
+        // 同一回合连续换购：新买的武器 / 护甲会把上一次的购买合并进来，退款时一次性退回全部花费、回到最初的状态。
+        public const int RefundBase = 128;   // Msg.Buy 的 i >= 128 表示退款，i - 128 = 物品
+        public static int RefundMask(SPlayer p)
+        {
+            int m = 0, u = 0;
+            foreach (var b in p.buys)
+            {
+                if (b.used) continue;
+                var w = GameData.Weapon(b.item);
+                if (w != null) { if (w.pistol ? p.wS == b.item : p.wP == b.item) m |= w.pistol ? 2 : 1; }
+                else if (b.item == BuyKevlar || b.item == BuyHelmet) m |= 4;
+                else if (b.item == BuyUtil) u++;
+            }
+            return m | (Mathf.Min(Mathf.Min(u, p.q), 7) << 3);
+        }
+        BuyRec FindRec(SPlayer p, System.Func<BuyRec, bool> f) { for (int i = p.buys.Count - 1; i >= 0; i--) if (!p.buys[i].used && f(p.buys[i])) return p.buys[i]; return null; }
+        public bool PvpRefund(SPlayer p, int item)
+        {
+            if (!CanBuy(p) || mode == PvpMode.FFA) return false;
+            var w = GameData.Weapon(item);
+            BuyRec rec;
+            if (w != null)
+            {
+                rec = FindRec(p, b => b.item == item);
+                if (rec == null || (w.pistol ? p.wS : p.wP) != item) return false;
+                int s = w.pistol ? 1 : 0;
+                if (w.pistol) p.wS = rec.prevW; else p.wP = rec.prevW;
+                p.ammo[s] = rec.prevAmmo; p.reloadUntil[s] = 0;
+            }
+            else if (item == BuyKevlar || item == BuyHelmet)
+            {
+                rec = FindRec(p, b => b.item == BuyKevlar || b.item == BuyHelmet);
+                if (rec == null) return false;
+                p.armor = rec.prevArmor; p.helmet = rec.prevHelmet;
+            }
+            else if (item == BuyUtil)
+            {
+                rec = FindRec(p, b => b.item == BuyUtil);
+                if (rec == null || p.q <= 0) return false;
+                p.q--;
+            }
+            else return false;
+            p.buys.Remove(rec);
+            p.money = Mathf.Min(p.money + rec.price, GameData.MaxMoney);
+            Ev(new Ev { k = EvK.Money, p = p.id, v = rec.price, text = "退款 " + rec.name, t = 1 });
+            return true;
+        }
+        // 开火 / 投掷后，对应的购买就不能退了
+        public static void MarkUsed(SPlayer p, int item) { foreach (var b in p.buys) if (b.item == item) b.used = true; }
+
         public void PvpBuy(SPlayer p, int item)
         {
+            if (item >= RefundBase) { PvpRefund(p, item - RefundBase); return; }
             if (!CanBuy(p)) return;
             bool free = mode == PvpMode.FFA;
             var w = GameData.Weapon(item);
@@ -275,6 +331,15 @@ namespace RiftSquad
             {
                 if ((w.pistol ? p.wS : p.wP) == w.id) return;
                 if (!free && p.money < w.price) return;
+                if (!free)
+                {
+                    // 记录买之前的武器；如果替换的是这回合刚买的，就把那次购买合并进来（钱一起记，退款回到最初那把）
+                    int s0 = w.pistol ? 1 : 0, cur = w.pistol ? p.wS : p.wP;
+                    var old = FindRec(p, b => b.item == cur && GameData.Weapon(b.item) != null && GameData.Weapon(b.item).pistol == w.pistol);
+                    var rec = new BuyRec { item = w.id, price = w.price, prevW = cur, prevAmmo = p.ammo[s0], name = w.name };
+                    if (old != null) { rec.price += old.price; rec.prevW = old.prevW; rec.prevAmmo = old.prevAmmo; p.buys.Remove(old); }
+                    p.buys.Add(rec);
+                }
                 if (!free) p.money -= w.price;
                 if (w.pistol) { p.wS = w.id; p.ammo[1] = w.mag; p.reloadUntil[1] = 0; } else { p.wP = w.id; p.ammo[0] = w.mag; p.reloadUntil[0] = 0; }
                 Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -w.price, text = w.name, t = 1 });
@@ -283,14 +348,16 @@ namespace RiftSquad
             if (item == BuyKevlar && p.armor < GameData.LightArmor)
             {
                 if (!free && p.money < GameData.KevlarPrice) return;
-                if (!free) p.money -= GameData.KevlarPrice; p.armor = GameData.LightArmor; p.helmet = false;
+                if (!free) { ArmorRec(p, BuyKevlar, GameData.KevlarPrice, "轻甲"); p.money -= GameData.KevlarPrice; }
+                p.armor = GameData.LightArmor; p.helmet = false;
                 Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -GameData.KevlarPrice, text = "轻甲", t = 1 });
             }
             else if (item == BuyHelmet && p.armor < GameData.HeavyArmor)
             {
                 int price = p.helmet || p.armor >= GameData.LightArmor ? GameData.HelmetUpgrade : GameData.HelmetPrice;
                 if (!free && p.money < price) return;
-                if (!free) p.money -= price; p.armor = GameData.HeavyArmor; p.helmet = true;
+                if (!free) { ArmorRec(p, BuyHelmet, price, "重甲"); p.money -= price; }
+                p.armor = GameData.HeavyArmor; p.helmet = true;
                 Ev(new Ev { k = EvK.Money, p = p.id, v = free ? 0 : -price, text = "重甲", t = 1 });
             }
             else if (item == BuyUtil && mode != PvpMode.FFA)
@@ -298,8 +365,16 @@ namespace RiftSquad
                 var kit = GameData.Kits[p.c];
                 if (p.q >= kit.qMax || p.money < kit.qPrice) return;
                 p.money -= kit.qPrice; p.q++;
+                p.buys.Add(new BuyRec { item = BuyUtil, price = kit.qPrice, name = kit.qName });
                 Ev(new Ev { k = EvK.Money, p = p.id, v = -kit.qPrice, text = kit.qName, t = 1 });
             }
+        }
+
+        void ArmorRec(SPlayer p, int item, int price, string name)
+        {
+            var old = FindRec(p, b => b.item == BuyKevlar || b.item == BuyHelmet);
+            if (old != null) { old.item = item; old.price += price; old.name = name; return; }
+            p.buys.Add(new BuyRec { item = item, price = price, prevArmor = p.armor, prevHelmet = p.helmet, name = name });
         }
 
         void PvpReload(SPlayer p, int wid)
@@ -324,7 +399,7 @@ namespace RiftSquad
             if (p.reloadUntil[s] > 0 && w.style != WStyle.Pump) return;
             if (p.ammo[s] <= 0) return;
             if (p.tokens < 0.999f) return;
-            p.tokens -= 1; p.ammo[s]--; p.reloadUntil[s] = 0;
+            p.tokens -= 1; p.ammo[s]--; p.reloadUntil[s] = 0; MarkUsed(p, w.id);
             p.protUntil = 0;
             Ev(new Ev { k = EvK.Shot, p = p.id, x = m.o.x, y = m.o.y, z = m.o.z, t = w.id, pts = m.ends.Take(12).ToList() });
             foreach (var h in m.hits.Take(10))
@@ -430,7 +505,7 @@ namespace RiftSquad
             if (m.i == 0)
             {
                 if (mode == PvpMode.FFA || p.q <= 0) return;
-                p.q--; kind = kit.q;
+                p.q--; kind = kit.q; { var ur = FindRec(p, b => b.item == BuyUtil); if (ur != null) ur.used = true; }
             }
             else
             {
@@ -446,10 +521,13 @@ namespace RiftSquad
                     {
                         // 新客户端直接发出手速度（含力度和继承的移动速度）；旧格式（单位方向）按满力处理
                         Vector3 v0;
-                        if (dir.magnitude > 1.5f) v0 = Vector3.ClampMagnitude(dir, kind == UtilKind.Dart ? 34 : 26);
-                        else { float spd = kind == UtilKind.Dart ? 30 : 17.1f; v0 = dir.normalized * spd + Vector3.up * (kind == UtilKind.Dart ? 1.5f : 2.5f); }
+                        if (dir.magnitude > 1.5f) v0 = Vector3.ClampMagnitude(dir, kind == UtilKind.Dart ? 34 : 28);
+                        else { float spd = kind == UtilKind.Dart ? 30 : 19f; v0 = dir.normalized * spd + Vector3.up * (kind == UtilKind.Dart ? 1.5f : 2.5f); }
                         var nd = v0.normalized;
-                        var n = new SNade { id = NewId(), owner = p.id, team = p.team, kind = kind, x = o.x + nd.x * 0.4f, y = o.y + nd.y * 0.4f, z = o.z + nd.z * 0.4f,
+                        // 出手点：眼睛前方 0.4 米；贴着墙 / 箱子扔时这个点会在障碍物里面，第一步就被弹回来只剩 45% 速度（另一种「肌无力」），
+                        // 所以沿出手方向往回找一个不在障碍物里的点
+                        var sp = SafeThrowOrigin(o, nd);
+                        var n = new SNade { id = NewId(), owner = p.id, team = p.team, kind = kind, x = sp.x, y = sp.y, z = sp.z,
                             vx = v0.x, vy = v0.y, vz = v0.z, fuse = kind == UtilKind.Frag ? 1.5f : kind == UtilKind.Flash ? 1.5f : kind == UtilKind.Molotov ? 2.0f : 8 };
                         nades.Add(n);
                         break;
@@ -477,6 +555,17 @@ namespace RiftSquad
             }
         }
 
+        public bool InsideObstacle(Vector3 q)
+        {
+            if (Mathf.Abs(q.x) > map.half - 0.1f || Mathf.Abs(q.z) > map.half - 0.1f || q.y < 0.06f) return true;
+            foreach (var ob in allObs) if (!ob.Hole && q.y <= ob.h && Mathf.Abs(q.x - ob.x) < ob.w / 2 + 0.1f && Mathf.Abs(q.z - ob.z) < ob.d / 2 + 0.1f) return true;
+            return false;
+        }
+        public Vector3 SafeThrowOrigin(Vector3 eye, Vector3 nd)
+        {
+            for (float d = 0.4f; d > 0.01f; d -= 0.05f) { var q = eye + nd * d; if (!InsideObstacle(q)) return q; }
+            return eye;
+        }
         void TickNades(float dt)
         {
             for (int i = nades.Count - 1; i >= 0; i--)
@@ -640,7 +729,7 @@ namespace RiftSquad
             foreach (var ps in s.players)
             {
                 SPlayer p; if (!players.TryGetValue(ps.id, out p)) continue;
-                ps.team = p.team; ps.money = p.money; ps.armor = p.armor; ps.helmet = p.helmet; ps.wP = p.wP; ps.wS = p.wS; ps.q = p.q; ps.deaths = p.deaths; ps.assists = p.assists;
+                ps.team = p.team; ps.money = p.money; ps.armor = p.armor; ps.helmet = p.helmet; ps.wP = p.wP; ps.wS = p.wS; ps.q = p.q; ps.rf = RefundMask(p); ps.deaths = p.deaths; ps.assists = p.assists;
                 ps.eReady = mode == PvpMode.FFA ? p.eCd <= 0 : !p.eUsed; ps.eCd = p.eCd; ps.prot = p.protUntil > time; ps.revealed = p.revealUntil > time;
                 ps.st2 = Mathf.Max(0, p.tempoUntil - time); ps.cd = Mathf.Max(0, p.slowUntil - time); ps.mhp = 100;
             }

@@ -57,7 +57,7 @@ namespace RiftSquad
             LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
             rig = wid >= 0 ? Models.PvpViewModel(wid, charId) : Models.ViewModel(charId); viewModel = rig.transform; cid = charId;
             viewModel.SetParent(cam.transform, false); viewModel.localScale = Vector3.one * VM_SCALE;
-            lastReloadStep = 0; rigDirty = false; int shells0 = Shells.spawned;
+            lastReloadStep = 0; rigDirty = false; int shells0 = Shells.spawned; spentShells = 2;
             for (int i = 0; i < frames; i++)
             {
                 float p = (i + 0.5f) / frames;
@@ -69,7 +69,7 @@ namespace RiftSquad
                 yield return null;
                 yield return Shot((wid >= 0 ? "w" + wid.ToString("00") + "_" : "") + kind.Substring(0, 1) + charId + "_" + i.ToString("00"));
             }
-            if (kind == "reload") Debug.Log("[ShellCheck] char " + charId + " " + GameData.Chars[charId].gun.kind + " reload spawned " + (Shells.spawned - shells0) + " shells");
+            if (kind == "reload") Debug.Log("[ShellCheck] wid " + wid + " char " + charId + " " + GameData.Chars[charId].gun.kind + " reload spawned " + (Shells.spawned - shells0) + " shells");
             Destroy(viewModel.gameObject); rig = null; viewModel = null;
         }
         void LabAnimHook(string kind, float p, ref Vector3 pos, ref Vector3 rot) { if (kind == "inspect") InspectGun(p, ref pos, ref rot); }
@@ -78,13 +78,14 @@ namespace RiftSquad
         IEnumerator LabKnife(int knife, int skin, int kind, int frames)
         {
             LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
-            var r = BuildMeleeRig(knife, skin, 0); r.transform.SetParent(cam.transform, false);
+            var r = BuildMeleeRig(knife, skin, labKnifeChar); r.transform.SetParent(cam.transform, false);
             var k = Knives.All[knife];
             for (int i = 0; i < frames; i++)
             {
                 float u = frames == 1 ? 0f : (i + 0.5f) / frames;   // 单帧 = 待机姿势
-                List<MKey> keys = kind <= 2 ? SwingKeys(k, kind == 2 ? 1 : 0, kind == 1 ? 1 : 0) : kind == 3 ? DrawKeys(k) : InspectKeys(k);
-                var m = Sample(keys, u); if (knife == 3 && kind != 3) m.x = 1;
+                if (frames > 1 && (kind <= 2 || kind == 5)) u = 0.08f + 0.84f * i / (frames - 1);   // 挥砍：蓄力 → 切过 → 甩出 → 从下方收回
+                List<MKey> keys = kind <= 2 ? SwingKeys(k, kind == 2 ? 1 : 0, kind == 1 ? 1 : 0) : kind == 5 ? SwingKeys(k, 0, 2) : kind == 3 ? DrawKeys(k) : InspectKeys(k);
+                var m = Sample(keys, u, kind <= 2 || kind == 5); if (knife == 3 && kind != 3) m.x = 1;
                 drawT = 9; drawDur = 1;
                 ApplyMeleePose(r, m, k);
                 yield return null;
@@ -93,8 +94,55 @@ namespace RiftSquad
             Destroy(r.gameObject);
         }
 
+        int labKnifeChar;
+        // 手腕检查：每把刀的挥砍（轻 / 重 / 连击）和检视逐帧采样，限幅后手腕相对待机的转角不能超范围，
+        // 刀在手里的转动速度、手腕每帧转动速度也要在合理范围（防止一帧之内整只手翻转）
+        void WristAudit()
+        {
+            int bad = 0;
+            for (int kn = 0; kn < Knives.All.Length; kn++)
+            {
+                var k = Knives.All[kn]; var I = Idle(k);
+                var sets = new System.Collections.Generic.List<KeyValuePair<string, List<MKey>>>();
+                sets.Add(new KeyValuePair<string, List<MKey>>("light", SwingKeys(k, 0, 0))); sets.Add(new KeyValuePair<string, List<MKey>>("light2", SwingKeys(k, 0, 1)));
+                sets.Add(new KeyValuePair<string, List<MKey>>("heavy", SwingKeys(k, 1, 0))); sets.Add(new KeyValuePair<string, List<MKey>>("light3", SwingKeys(k, 0, 2))); sets.Add(new KeyValuePair<string, List<MKey>>("inspect", InspectKeys(k)));
+                foreach (var s in sets)
+                {
+                    float dur = s.Key == "inspect" ? KnifeInspectDur(k.id) : s.Key == "heavy" ? k.heavy.interval : k.light.interval; int N = Mathf.CeilToInt(dur * 60);
+                    Quaternion prev = Quaternion.identity; float maxStep = 0, maxD = 0, stepAt = 0; wristTwistPrev[0] = 0;
+                    for (int i = 0; i <= N; i++)
+                    {
+                        var m = Sample(s.Value, i / (float)N, s.Key != "inspect");
+                        Quaternion sp; var q = WristLimit(I.hr, m.hr, out sp);
+                        maxD = Mathf.Max(maxD, Quaternion.Angle(Quaternion.Euler(I.hr), q) / (WristRange.x + WristRange.z));
+                        var world = Quaternion.Euler(m.rr) * Quaternion.Euler(m.ar) * q;
+                        if (i > 0) { float st = Quaternion.Angle(prev, world); if (st > maxStep) { maxStep = st; stepAt = i / (float)N; } }
+                        prev = world;
+                    }
+                    bool ok = maxD <= 1.001f && maxStep <= (s.Key == "inspect" ? 22 : 40);   // 每帧（60fps）：检视 ≤22°（≈1300°/s），挥砍 ≤40°（≈2400°/s，真人甩刀的上限量级）
+                    if (!ok) bad++;
+                    Debug.Log("[WristAudit] knife " + kn + " " + s.Key + " range=" + (maxD * 100).ToString("0") + "% maxStep=" + maxStep.ToString("0.0") + "deg/frame " + (ok ? "OK" : "BAD"));
+                }
+            }
+            Debug.Log("[WristAudit] bad=" + bad);
+        }
         IEnumerator LabExtra()
         {
+            if (LabWants("wristaudit")) WristAudit();
+            if (LabWants("backgrid"))
+            {
+                var bs = new[] { Vector3.zero, new Vector3(0, 0, -0.5f), new Vector3(0, 0, -1f), new Vector3(0, 0.5f, -0.6f), new Vector3(0.5f, 0, -0.8f), new Vector3(0, -0.5f, -0.6f) };
+                for (int b = 0; b < bs.Length; b++)
+                    foreach (int kn in new[] { 0, 1, 5 })
+                    {
+                        labBack = bs[b]; yield return LabKnife(kn, 0, 0, 1);
+                        foreach (var f in System.IO.Directory.GetFiles(labDir, "k" + kn + "_0_00.png")) System.IO.File.Move(f, System.IO.Path.Combine(labDir, "bg" + b + "_k" + kn + ".png"));
+                    }
+                labBack = Vector3.zero;
+            }
+            if (LabWants("knifechars"))
+                for (int c = 0; c < 5; c++) { labKnifeChar = c; yield return LabKnife(0, 0, 0, 1); foreach (var f in System.IO.Directory.GetFiles(labDir, "k0_0_00.png")) System.IO.File.Move(f, System.IO.Path.Combine(labDir, "kc" + c + ".png")); yield return LabKnife(1, 0, 0, 1); foreach (var f in System.IO.Directory.GetFiles(labDir, "k1_0_00.png")) System.IO.File.Move(f, System.IO.Path.Combine(labDir, "kc" + c + "_b.png")); }
+            labKnifeChar = 0;
             if (LabWants("pvpvm"))
             {
                 LabCam(new Vector3(0, 1.6f, -2), new Vector3(0, 1.6f, 10), 72);
@@ -135,7 +183,7 @@ namespace RiftSquad
             for (int c = 0; c < 5; c++) if (LabWants("reload" + c) || LabWants("reloadall")) yield return LabAnim("reload", c, 10);
             for (int c = 0; c < 5; c++) if (LabWants("inspect" + c) || LabWants("inspectall")) yield return LabAnim("inspect", c, 10);
             for (int kn = 0; kn < Knives.All.Length; kn++)
-                for (int kind = 0; kind < 5; kind++)
+                for (int kind = 0; kind < 6; kind++)
                     if (LabWants("knife" + kn + "." + kind) || LabWants("knifeall") || (kind == 0 && LabWants("knifeidle")))
                         yield return LabKnife(kn, LabWants("skin") ? 2 : 0, kind, LabWants("knife" + kn + "." + kind) ? (kind == 4 ? 12 : 8) : LabWants("knifeidle") ? 1 : 8);
             if (LabWants("ui"))
@@ -376,6 +424,7 @@ namespace RiftSquad
                 }
                 foreach (var v in views) Destroy(v.gameObject);
             }
+            if (LabWants("kanehd")) yield return LabKane();
             // ---------- 第一人称枪模 ----------
             if (LabWants("vm"))
             {

@@ -34,6 +34,23 @@ namespace RiftSquad
             try { MusicChecks(); } catch (System.Exception ex) { Check(false, "music checks threw " + ex); }
             // 更新提示的版本比较
             Check(Game.NewerThan("v1.2.0", "1.1.0") && Game.NewerThan("v1.1.1", "1.1.0") && Game.NewerThan("v2", "1.9.9") && Game.NewerThan("v1.10.0", "1.9.0"), "version newer");
+            // 高精度凯恩：4 级 LOD 共用同一套骨骼；命中框和每级网格的包围盒对齐
+            Check(Models.HDAvailable(C.Gunslinger), "kane hd loads");
+            if (Models.HDAvailable(C.Gunslinger))
+            {
+                var kv = Models.Player(C.Gunslinger, "qa");
+                var lods = kv.GetComponent<LODGroup>().GetLODs();
+                Check(lods.Length == 4, "kane hd 4 lods");
+                var b0 = ((SkinnedMeshRenderer)lods[0].renderers[0]).bones;
+                bool same = true; float topErr = 0;
+                foreach (var l in lods) { var smr = (SkinnedMeshRenderer)l.renderers[0]; if (smr.bones.Length != b0.Length || smr.sharedMesh.bindposes.Length != b0.Length) same = false; for (int i = 0; i < b0.Length && i < smr.bones.Length; i++) if (smr.bones[i] != b0[i] || smr.bones[i].name != b0[i].name) same = false; float top = smr.sharedMesh.bounds.max.y * kv.transform.Find("inner/hdMesh").localScale.y + kv.transform.Find("inner/hdMesh").localPosition.y; topErr = Mathf.Max(topErr, Mathf.Abs(top - 2.0f)); }
+                Check(same, "kane hd lods share bones");
+                Check(topErr < 0.06f, "kane hd lod height " + topErr);
+                var headC = kv.head.TransformPoint(kv.hitHead); var torso = kv.inner.TransformPoint(kv.hitTorsoC);
+                Check(headC.y > 1.6f && headC.y < 1.95f && kv.hitHeadR > 0.1f && kv.hitHeadR < 0.2f, "kane hd head hitbox " + headC.y);
+                Check(torso.y > 0.9f && torso.y < 1.5f && headC.y - kv.hitHeadR > torso.y + kv.hitTorsoS.y / 2 - 0.12f, "kane hd torso hitbox");
+                Object.DestroyImmediate(kv.gameObject);
+            }
             Check(!Game.NewerThan("v1.1.0", "1.1.0") && !Game.NewerThan("v1.0", "1.1.0") && !Game.NewerThan("", "1.1.0") && !Game.NewerThan("v1.1.0-beta", "1.1.0"), "version not newer");
             Check(Game.TestBuild && Game.DevBuild, "test build has F8 menu");
             log.AppendLine("[QA] checks=" + checks + " fails=" + fails + " result=" + (fails == 0 ? "PASS" : "FAIL"));
@@ -458,6 +475,104 @@ namespace RiftSquad
             Check(GameData.SegBlocked(0, -12, 0, 2, gs.dynObs) && !GameData.SegBlocked(-8, -12, -8, 2, gs.dynObs), "energy wall blocks line of sight (only where it stands)");
             gs.Handle(2, new ClientMsg { t = Msg.Util, i = 1, o = new Vector3(0, 1.5f, -3), x = 0, y = 0, z = -1 });
             Check(gs.dynObs.Count == 1, "signature only once per round");
+
+            // ---- 投掷力度：左键远抛 / 右键近抛，只看按键，不看按住多久 ----
+            System.Func<Vector3, float> Range = v0 =>
+            {   // 从 1.6 米高平地出手，第一次落地的水平距离（和主机一样的重力）
+                float y = 1.6f, x = 0, h = 1 / 180f; var v = v0;
+                for (int i = 0; i < 2000 && y > 0.06f; i++) { v.y -= Sim.NadeGravity * h; y += v.y * h; x += new Vector2(v.x, v.z).magnitude * h; }
+                return x;
+            };
+            var vFar = Game.ThrowVelocity(0, 0, 1, Vector3.zero);
+            var vMid = Game.ThrowVelocity(0, 0, 0.5f, Vector3.zero);
+            var vNear = Game.ThrowVelocity(0, 0, 0, Vector3.zero);
+            float rFar = Range(vFar), rMid = Range(vMid), rNear = Range(vNear);
+            Check(Mathf.Abs(vFar.magnitude - 19f) < 0.01f, "far throw 19 m/s (" + vFar.magnitude.ToString("F1") + ")");
+            Check(Mathf.Abs(vNear.magnitude / vFar.magnitude - 1 / 3f) < 0.01f && Mathf.Abs(vMid.magnitude / vFar.magnitude - 2 / 3f) < 0.01f, "near = 1/3, mid = 2/3 of far");
+            Check(rFar > 14 && rFar < 26, "far throw lands 14-26 m on flat ground (" + rFar.ToString("F1") + ")");
+            Check(rNear > 2 && rNear < 5.5f && rMid > rNear && rMid < rFar, "near throw 2-5.5 m (" + rNear.ToString("F1") + "), mid in between (" + rMid.ToString("F1") + ")");
+            var vRun = Game.ThrowVelocity(0, 0, 1, new Vector3(0, 0, 5.5f));
+            var vJump = Game.ThrowVelocity(0, 0, 1, new Vector3(0, 4f, 0));
+            var vFall = Game.ThrowVelocity(0, 0, 1, new Vector3(0, -6f, 0));
+            Check(Range(vRun) > rFar + 3, "running throw goes further (" + Range(vRun).ToString("F1") + ")");
+            Check(Range(vJump) > rFar + 1, "jump throw goes further (" + Range(vJump).ToString("F1") + ")");
+            Check(Mathf.Abs(Range(vFall) - rFar) < 0.01f, "throw while falling is not dragged down");
+            var vBack = Game.ThrowVelocity(0, 0, 1, new Vector3(0, 0, -5.5f));
+            Check(Range(vBack) > 8, "backpedal throw still > 8 m (" + Range(vBack).ToString("F1") + ")");
+            var vUp = Game.ThrowVelocity(30 * Mathf.Deg2Rad, 0, 1, Vector3.zero);
+            Check(vUp.y > 0 && Range(vUp) > rFar, "30 deg up throw arcs further");
+            // 贴墙扔：出手点不能在障碍物里（否则第一步就被弹回 45%）
+            var ob = gs.map.obs.FirstOrDefault(o => !o.Hole && o.h > 2f && o.w > 0.8f && o.d > 0.8f && !gs.InsideObstacle(new Vector3(o.x, 1.5f, o.z - o.d / 2 - 0.35f)));
+            if (ob != null)
+            {
+                var eye = new Vector3(ob.x, 1.5f, ob.z - ob.d / 2 - 0.35f);
+                var so = gs.SafeThrowOrigin(eye, Vector3.forward);
+                Check(!gs.InsideObstacle(so), "throw origin next to a wall is outside the wall");
+                int nBefore = gs.nades.Count; g1.q = 1; g1.dead = false;
+                gs.Handle(1, new ClientMsg { t = Msg.Util, i = 0, o = eye, x = 0, y = 0, z = 19 });
+                var nn = gs.nades.Count > nBefore ? gs.nades[gs.nades.Count - 1] : null;
+                Check(nn != null && !gs.InsideObstacle(new Vector3(nn.x, nn.y, nn.z)), "nade spawned against a wall starts outside it");
+            }
+            else Check(true, "no tall obstacle on duel map (skip wall test)");
+
+            // ---- 购买阶段退款（参考 Valorant）----
+            var rs = new Sim(); rs.Seed(11);
+            rs.AddPlayer(1, "买", 0); rs.AddPlayer(2, "对", 1);
+            rs.Handle(1, new ClientMsg { t = Msg.PvpCfg, c = (int)PvpMode.Duel, i = 2 });
+            rs.Handle(1, new ClientMsg { t = Msg.Start });
+            var r1 = rs.players[1]; r1.money = 6000;
+            int m0 = r1.money, ws0 = r1.wS;
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = 5 });
+            Check(r1.wP == 5 && r1.money == m0 - GameData.Weapon(5).price && (Sim.RefundMask(r1) & 1) != 0, "bought rifle is refundable");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + 5 });
+            Check(r1.wP == -1 && r1.money == m0, "rifle refund gives full price back");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = 6 }); rs.Handle(1, new ClientMsg { t = Msg.Buy, i = 5 });
+            Check(r1.wP == 5 && r1.money == m0 - GameData.Weapon(5).price - GameData.Weapon(6).price, "swap-buy within the round");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + 5 });
+            Check(r1.wP == -1 && r1.money == m0, "refund after swap-buy returns everything");
+            int pid = GameData.Weapon(1) != null && GameData.Weapon(1).pistol && ws0 != 1 ? 1 : 2;
+            int a1 = r1.ammo[1];
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = pid });
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + pid });
+            Check(r1.wS == ws0 && r1.money == m0 && r1.ammo[1] == a1, "pistol refund returns the old pistol with ammo");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.BuyKevlar }); rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.BuyHelmet });
+            Check(r1.armor == GameData.HeavyArmor && (Sim.RefundMask(r1) & 4) != 0, "armor refundable");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + Sim.BuyHelmet });
+            Check(r1.armor == 0 && !r1.helmet && r1.money == m0, "armor refund (kevlar + helmet) gives all back");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.BuyUtil });
+            Check(r1.q == 1 && ((Sim.RefundMask(r1) >> 3) & 7) == 1, "utility refundable count 1");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + Sim.BuyUtil });
+            Check(r1.q == 0 && r1.money == m0, "utility refund");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + Sim.BuyUtil });
+            Check(r1.money == m0, "cannot refund what was not bought");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = 5 });
+            int mBuy = r1.money;
+            for (int i = 0; i < 12 * 20; i++) rs.Tick(0.05f);
+            Check(rs.phase == Phase.Round, "duel round started");
+            rs.Handle(1, new ClientMsg { t = Msg.Buy, i = Sim.RefundBase + 5 });
+            Check(r1.wP == 5 && r1.money == mBuy, "no refund after buy time");
+            Check(Sim.RefundMask(r1) == 0 || rs.phase != Phase.Buy, "refund flags off in round");
+            // 上回合留下的不能退：直接调用 BeginBuy 的效果 = 清空记录
+            r1.buys.Clear();
+            Check(Sim.RefundMask(r1) == 0, "carried-over weapon not refundable");
+            var rec = new BuyRec { item = 5, price = 2700, prevW = -1 }; r1.buys.Add(rec); Sim.MarkUsed(r1, 5);
+            Check((Sim.RefundMask(r1) & 1) == 0, "fired weapon not refundable");
+            r1.buys.Clear();
+            var ffaR = new Sim(); ffaR.Seed(3); ffaR.AddPlayer(1, "A", 0); ffaR.AddPlayer(2, "B", 1);
+            ffaR.Handle(1, new ClientMsg { t = Msg.PvpCfg, c = (int)PvpMode.FFA, i = 2 }); ffaR.Handle(1, new ClientMsg { t = Msg.Start });
+            ffaR.Handle(1, new ClientMsg { t = Msg.Buy, i = 9 });
+            Check(!ffaR.PvpRefund(ffaR.players[1], 9), "FFA has no refunds (everything free)");
+
+            // ---- 动态模糊 / 防晕设置 ----
+            var mb = Resources.Load<Shader>("Shaders/RiftMotionBlur");
+            Check(mb != null && (mb.isSupported || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null), "motion blur shader loads");
+            float[] keep = { Comfort.Bob, Comfort.Shake, Comfort.Sway, Comfort.FovFx, Comfort.Tilt, Comfort.BlurAmt };
+            bool kDot = Comfort.Dot, kBlur = Comfort.Blur;
+            float pf = Comfort.ApplyPreset();
+            Check(pf == 95 && Comfort.Bob <= 0.2f && Comfort.Shake <= 0.3f && Comfort.Tilt == 0 && Comfort.FovFx == 0 && Comfort.Dot && Comfort.Blur && Comfort.BlurAmt > 0.2f && Comfort.BlurAmt < 0.5f, "anti-motion-sickness preset");
+            Comfort.ResetDefaults();
+            Check(Comfort.DefFov >= 88 && Comfort.Blur && Comfort.BlurAmt <= 0.4f && Comfort.Bob <= 0.6f, "comfort defaults are gentle (FOV 90, blur on low)");
+            Comfort.Bob = keep[0]; Comfort.Shake = keep[1]; Comfort.Sway = keep[2]; Comfort.FovFx = keep[3]; Comfort.Tilt = keep[4]; Comfort.BlurAmt = keep[5]; Comfort.Dot = kDot; Comfort.Blur = kBlur;
         }
     }
 }

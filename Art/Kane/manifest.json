@@ -1,0 +1,29 @@
+{
+    "note":  "原始高模，只读，任何脚本都不得修改或覆盖",
+    "files":  [
+                  {
+                      "file":  "src/凯恩新模型.glb",
+                      "bytes":  91727056,
+                      "sha256":  "C5FDF3EDD60DFE39C0A51697BCDCE8474CD8085CDA1C27E9F39E9B86BDAD05F5",
+                      "source":  "C:\\Users\\chouc\\Downloads\\凯恩新模型.glb",
+                      "sourceDate":  "2026-12-10",
+                      "role":  "展示模型：举枪姿势，带 PBR 贴图；拆出巨型左轮"
+                  },
+                  {
+                      "file":  "src/凯恩1.glb",
+                      "bytes":  39559500,
+                      "sha256":  "6DC537769DE2C3B173A54F3EF35453408864F35D1A8F7DF41339446E6FB4BBC9",
+                      "source":  "C:\\Users\\chouc\\Downloads\\凯恩1.glb",
+                      "sourceDate":  "2026-12-10",
+                      "role":  "游戏模型：T-pose 单网格，无贴图无 UV，用来绑骨"
+                  },
+                  {
+                      "file":  "src/凯恩2.glb",
+                      "bytes":  41797780,
+                      "sha256":  "DA857FEFA6DA80A03738D09C2218129CF0020C664B4FACBEA315414313501442",
+                      "source":  "C:\\Users\\chouc\\Downloads\\凯恩2.glb",
+                      "sourceDate":  "2026-12-10",
+                      "role":  "凯恩1 拆成 7 块（缩小，需 ×15.8604 并对齐包围盒中心），只用来给凯恩1 的顶点打部位标签"
+                  }
+              ]
+}

@@ -358,7 +358,7 @@ namespace RiftSquad
             if (want != previewChar || previewModel == null)
             {
                 if (previewModel != null) Destroy(previewModel.gameObject);
-                previewModel = Models.Player(want, "preview");
+                previewModel = Models.HDAvailable(want) ? Models.PlayerShowcase(want, "preview") : Models.Player(want, "preview");
                 previewModel.transform.SetParent(previewRoot, false);
                 previewModel.transform.localPosition = Vector3.zero;
                 previewChar = want;
@@ -738,6 +738,7 @@ namespace RiftSquad
                 L2(new Rect(cx - th / 2, cy - gap - len, th, len)); L2(new Rect(cx - th / 2, cy + gap, th, len));
                 RR(new Rect(cx - 1.5f, cy - 1.5f, 3, 3), col, 1.5f);
             }
+            if (cfDot && me != null && Alive && !scopeOn) { RR(new Rect(cx - 3, cy - 3, 6, 6), new Color(0, 0, 0, 0.6f), 3); RR(new Rect(cx - 2, cy - 2, 4, 4), new Color(1, 1, 1, 0.95f), 2); }   // 防晕：中心点常驻
             // 命中标记（弹出缩放）/ 击杀标记
             hitPop = Mathf.Max(0, hitPop - dt * 6);
             if (hitmarkerT > 0)
@@ -1123,14 +1124,14 @@ namespace RiftSquad
             Grad(new Rect(0, 0, VW, VH), new Color(0, 0, 0, 0.45f), new Color(0, 0, 0, 0.75f), 0);
             var r = new Rect(VW / 2 - 270, VH / 2 - 266, 540, 532);
             Panel(r, 0.96f);
-            Label(new Rect(r.x, r.y + 20, r.width, 44), solo ? "已暂停" : "菜单（联机中游戏不会暂停）", solo ? sCenterBig : sCenter);
+            Label(new Rect(r.x, r.y + 20, r.width, 44), solo && !Pvp ? "已暂停" : Pvp ? "菜单（对局中游戏不会暂停，操作已屏蔽）" : "菜单（联机中游戏不会暂停）", solo && !Pvp ? sCenterBig : sCenter);
             float y = r.y + 96;
             Label(new Rect(r.x + 36, y, 200, 26), "鼠标灵敏度  <b>" + sens.ToString("0.00") + "</b>", sText);
             float ns = Slider(new Rect(r.x + 250, y + 4, 250, 18), sens, 0.1f, 4f, CYAN);
             if (Mathf.Abs(ns - sens) > 0.0001f) { sens = ns; PlayerPrefs.SetFloat("rift_sens", sens); }
             y += 52;
             Label(new Rect(r.x + 36, y, 200, 26), "视野 FOV  <b>" + Mathf.RoundToInt(fov) + "</b>", sText);
-            float nf = Slider(new Rect(r.x + 250, y + 4, 250, 18), fov, 60, 110, CYAN);
+            float nf = Slider(new Rect(r.x + 250, y + 4, 250, 18), fov, 70, 110, CYAN);
             if (Mathf.Abs(nf - fov) > 0.01f) { fov = nf; PlayerPrefs.SetFloat("rift_fov", fov); }
             y += 52;
             Label(new Rect(r.x + 36, y, 200, 26), "音效音量  <b>" + Mathf.RoundToInt(Sfx.volume * 100) + "%</b>", sText);
@@ -1145,7 +1146,7 @@ namespace RiftSquad
             float nb = Slider(new Rect(r.x + 250, y + 4, 250, 18), PostFX.Bright, 0.6f, 1.8f, CYAN);
             if (Mathf.Abs(nb - PostFX.Bright) > 0.001f) PostFX.Bright = nb;
             y += 50;
-            if (Btn(new Rect(r.x + 110, y, 320, 44), "键位设置")) settingsOpen = true;
+            if (Btn(new Rect(r.x + 110, y, 320, 44), "更多设置（键位 / 画面 / 防晕）")) settingsOpen = true;
             y += 58;
             if (Btn(new Rect(r.x + 110, y, 320, 56), "继续游戏", true, true)) { pauseOpen = false; Pause(false); Lock(); }
             y += 66;

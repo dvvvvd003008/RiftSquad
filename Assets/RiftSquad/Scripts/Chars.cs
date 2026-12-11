@@ -32,6 +32,7 @@ namespace RiftSquad
 
         public static PlayerView Player(int cid, string name)
         {
+            if (HDAvailable(cid)) return PlayerHD(cid, name);
             var c = GameData.Chars[cid];
             var root = new GameObject("Player_" + name);
             var v = root.AddComponent<PlayerView>(); v.cid = cid; v.pname = name;

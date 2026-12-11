@@ -225,6 +225,43 @@ namespace RiftSquad
             Bar(new Rect(ar.x + 16, ar.yMax - 8, 268, 3), 1 - cdK, c.color, new Color(0, 0, 0, 0.4f), 2);
         }
 
+        int settingsTab;
+        // 画面与防晕：滑条改了马上生效（镜头代码每 0.5 秒读一次）
+        void DrawComfort(Rect r, bool inGame)
+        {
+            float y = r.y + 76, lx = r.x + 40, sx = r.x + 330, sw = 300;
+            System.Func<string, string, float, float, float, float> Row = (name, val, v, lo, hi) =>
+            {
+                RR(new Rect(r.x + 30, y - 6, r.width - 60, 40), new Color(1, 1, 1, 0.03f), 8);
+                Label(new Rect(lx, y, 280, 26), name, sText);
+                Label(new Rect(sx + sw + 20, y, 120, 26), "<b>" + val + "</b>", sText);
+                float nv = Slider(new Rect(sx, y + 4, sw, 18), v, lo, hi, CYAN);
+                y += 46; return nv;
+            };
+            System.Func<float, string> Pc = v => Mathf.RoundToInt(v * 100) + "%";
+            float nf = Row("视野 FOV（越大越不容易晕）", Mathf.RoundToInt(fov).ToString(), fov, 70, 110);
+            if (Mathf.Abs(nf - fov) > 0.01f) { fov = nf; PlayerPrefs.SetFloat("rift_fov", fov); }
+            float nb = Row("亮度", Pc(PostFX.Bright), PostFX.Bright, 0.6f, 1.8f);
+            if (Mathf.Abs(nb - PostFX.Bright) > 0.001f) PostFX.Bright = nb;
+            float v;
+            v = Row("动态模糊强度（转视角时画面更顺）", Comfort.Blur ? Pc(Comfort.BlurAmt) : "关", Comfort.BlurAmt, 0, 1); if (Mathf.Abs(v - Comfort.BlurAmt) > 0.001f) { Comfort.BlurAmt = v; Comfort.Blur = v > 0.01f; }
+            v = Row("走路镜头晃动 / 落地下沉", Pc(Comfort.Bob), Comfort.Bob, 0, 1); if (Mathf.Abs(v - Comfort.Bob) > 0.001f) Comfort.Bob = v;
+            v = Row("屏幕震动（受击 / 爆炸 / 开火）", Pc(Comfort.Shake), Comfort.Shake, 0, 1); if (Mathf.Abs(v - Comfort.Shake) > 0.001f) Comfort.Shake = v;
+            v = Row("武器摆动", Pc(Comfort.Sway), Comfort.Sway, 0, 1); if (Mathf.Abs(v - Comfort.Sway) > 0.001f) Comfort.Sway = v;
+            v = Row("冲刺 / 开火时视野缩放", Pc(Comfort.FovFx), Comfort.FovFx, 0, 1); if (Mathf.Abs(v - Comfort.FovFx) > 0.001f) Comfort.FovFx = v;
+            v = Row("冲刺 / 横移镜头侧倾", Pc(Comfort.Tilt), Comfort.Tilt, 0, 1); if (Mathf.Abs(v - Comfort.Tilt) > 0.001f) Comfort.Tilt = v;
+            y += 6;
+            if (Btn(new Rect(r.x + 30, y, 280, 46), "动态模糊：" + (Comfort.Blur ? "开" : "关"))) { Comfort.Blur = !Comfort.Blur; if (Comfort.Blur && Comfort.BlurAmt < 0.05f) Comfort.BlurAmt = Comfort.DefBlur; Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 325, y, 280, 46), "准星中心点常驻：" + (Comfort.Dot ? "开" : "关"))) { Comfort.Dot = !Comfort.Dot; Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 620, y, 290, 46), "敌人描边：" + (Binds.EnemyOutline ? "开" : "关"))) { Binds.EnemyOutline = !Binds.EnemyOutline; outlineDirty = true; Sfx.Play("uiClick", 0.6f); }
+            y += 62;
+            Label(new Rect(r.x + 30, y, r.width - 60, 48), "<color=#8890a4>容易晕 3D：把视野调到 90 以上、关掉镜头晃动和侧倾、打开中心点。帧率忽高忽低也会晕，画面卡的话先降低画质。</color>", sSmall);
+            float by = r.yMax - 76;
+            if (Btn(new Rect(r.x + 30, by, 260, 50), "一键防晕预设", true, false, GOLD)) { fov = Comfort.ApplyPreset(); PlayerPrefs.SetFloat("rift_fov", fov); Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.x + 305, by, 220, 50), "恢复默认")) { Comfort.ResetDefaults(); fov = Comfort.DefFov; PlayerPrefs.SetFloat("rift_fov", fov); Sfx.Play("uiClick", 0.6f); }
+            if (Btn(new Rect(r.xMax - 250, by, 220, 50), "返回", true, true)) { bindingAct = -1; if (inGame) settingsOpen = false; else screen = UiScreen.Menu; }
+        }
+
         // ---------------- 设置：键位 + 常用滑条 ----------------
         void DrawSettings(bool inGame)
         {
@@ -232,13 +269,16 @@ namespace RiftSquad
             var r = new Rect(VW / 2 - 470, 50, 940, 800);
             Panel(r, 0.96f);
             Label(new Rect(r.x + 30, r.y + 18, 400, 40), "设置", sH1, Color.white, true);
+            if (Btn(new Rect(r.x + 220, r.y + 18, 200, 40), "键位与声音", false, settingsTab == 0)) { settingsTab = 0; bindingAct = -1; }
+            if (Btn(new Rect(r.x + 430, r.y + 18, 220, 40), "画面与防晕", false, settingsTab == 1)) { settingsTab = 1; bindingAct = -1; }
+            if (settingsTab == 1) { DrawComfort(r, inGame); return; }
             float y = r.y + 70;
             // 滑条
             Label(new Rect(r.x + 30, y, 200, 26), "鼠标灵敏度  <b>" + sens.ToString("0.00") + "</b>", sText);
             float ns = Slider(new Rect(r.x + 240, y + 4, 200, 18), sens, 0.1f, 4f, CYAN);
             if (Mathf.Abs(ns - sens) > 0.0001f) { sens = ns; PlayerPrefs.SetFloat("rift_sens", sens); }
             Label(new Rect(r.x + 480, y, 200, 26), "视野 FOV  <b>" + Mathf.RoundToInt(fov) + "</b>", sText);
-            float nf = Slider(new Rect(r.x + 680, y + 4, 220, 18), fov, 60, 110, CYAN);
+            float nf = Slider(new Rect(r.x + 680, y + 4, 220, 18), fov, 70, 110, CYAN);
             if (Mathf.Abs(nf - fov) > 0.01f) { fov = nf; PlayerPrefs.SetFloat("rift_fov", fov); }
             y += 40;
             Label(new Rect(r.x + 30, y, 200, 26), "音效音量  <b>" + Mathf.RoundToInt(Sfx.volume * 100) + "%</b>", sText);

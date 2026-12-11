@@ -18,6 +18,7 @@ namespace RiftSquad
         public int knife, skin, slot; public float meleeNext;
         // ---- PVP ----
         public int team, money, armor, wP = -1, wS = 0, q, deaths, assists; public bool helmet, eUsed;
+        public List<BuyRec> buys = new List<BuyRec>();   // 本回合购买记录（退款用）
         public float eCd, protUntil, respawnAt = -1, revealUntil, tempoUntil, slowUntil, tokens = 3;
         public int[] ammo = new int[2]; public float[] reloadUntil = new float[2];
         public Dictionary<int, float> dmgBy = new Dictionary<int, float>();
